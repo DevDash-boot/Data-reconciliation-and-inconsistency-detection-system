@@ -38,6 +38,7 @@
 - **불일치 관리**: 조회/필터, 상태 변경(OPEN / RESOLVED / IGNORED)
 - **대시보드**: 유형별·기간별 불일치 현황 (Chart.js)
 - **권한**: ADMIN / USER 구분
+- **처리 상태 전이**: `OPEN → RESOLVED / IGNORED`, 재오픈은 `OPEN` 으로만 가능하다 (`RESOLVED ↔ IGNORED` 직접 전이 불가). 모든 변경은 이력으로 남고, 일괄 변경은 전부 또는 전무로 처리된다.
 
 ## 3. 불일치 유형
 
