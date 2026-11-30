@@ -135,6 +135,8 @@ docker compose up -d
 ./gradlew test
 ```
 
+불일치 약 14만 건 규모에서 목록 API 응답은 0.3초 이내 (Wiki - 성능 측정 기록 참고).
+
 ## 8. API 개요
 
 | Method | URL | 설명 |
