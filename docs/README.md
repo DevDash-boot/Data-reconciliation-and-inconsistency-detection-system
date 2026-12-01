@@ -60,8 +60,6 @@
 | View | Mustache, Bootstrap, Chart.js |
 | Test | JUnit 5, Mockito, AssertJ |
 
-<!-- 실제 사용 버전에 맞게 수정하세요 -->
-
 ## 5. 아키텍처
 
 ```
@@ -90,6 +88,15 @@ com.example.recon
 ```
 
 상세 설계: [Wiki - 아키텍처](../../wiki)
+
+### 테스트
+```bash
+./gradlew test                 # 단위 + 통합 (H2 사용, Docker 불필요)
+```
+- 전체 142개(단위 + 통합), 실패 0
+- 통합 시나리오: 업로드 → 대조 → 목록 → 상태 변경 → 대시보드 (`FullFlowIntegrationTests`), 재실행 멱등성 (`JobIdempotencyTests`), 권한 (`SecurityAccessTests`)
+- 커버리지: `build/reports/jacoco/test/html/index.html`
+- MySQL 전용 경로(CHUNKED, `rewriteBatchedStatements`)는 H2 로 검증되지 않아 `perf` 프로파일 측정(Wiki 7번)으로 확인했다.
 
 ## 6. 성능 측정 결과
 
