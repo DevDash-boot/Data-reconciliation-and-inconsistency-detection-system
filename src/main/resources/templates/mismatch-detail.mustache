@@ -13,4 +13,49 @@
 <h6>상세 (JSON)</h6>
 <pre class="bg-light border p-3">{{diffDetail}}</pre>
 <p class="text-muted small">VALUE_DIFF 는 필드별 a(결제)/b(주문) 값, DUPLICATE 는 countA/countB, MISSING 은 키가 있는 쪽(presentIn)을 보여줍니다.</p>
+
+<h6 class="mt-4">AI 원인 분석 <span class="badge text-bg-warning">AI 추정</span></h6>
+{{#hasAnalysis}}
+<table class="table table-bordered w-auto">
+  <tr><th>추정 원인</th><td>{{analysisCause}}</td></tr>
+  <tr><th>근거</th><td>{{analysisEvidence}}</td></tr>
+  <tr><th>권장 처리</th><td>{{analysisRecommendation}} <span class="text-muted small">(확신도 {{analysisConfidence}})</span></td></tr>
+  <tr><th>분석</th><td class="small text-muted">{{analysisBy}} · {{analysisAt}}</td></tr>
+</table>
+<p class="text-muted small">AI 가 추정한 내용이며 판정이나 상태를 바꾸지 않습니다. 처리는 직접 확인한 뒤 상태 변경으로 하세요.</p>
+{{/hasAnalysis}}
+{{^hasAnalysis}}
+<p class="text-muted small">아직 분석하지 않았습니다.</p>
+{{/hasAnalysis}}
+{{#aiEnabled}}
+<button id="ai-analyze" class="btn btn-outline-primary btn-sm" data-refresh="{{hasAnalysis}}">{{#hasAnalysis}}다시 분석{{/hasAnalysis}}{{^hasAnalysis}}AI 원인 분석{{/hasAnalysis}}</button>
+<span id="ai-message" class="small ms-2"></span>
+<script>
+  document.getElementById('ai-analyze').addEventListener('click', async (e) => {
+    const button = e.currentTarget;
+    const message = document.getElementById('ai-message');
+    button.disabled = true;
+    message.className = 'small ms-2 text-muted';
+    message.textContent = '분석 중...';
+    const refresh = button.dataset.refresh === 'true';
+    const res = await fetch('/api/mismatches/{{id}}/ai-analysis?refresh=' + refresh, {method: 'POST'});
+    if (res.ok) {
+      location.reload();
+      return;
+    }
+    let text = '분석에 실패했습니다';
+    if (res.status === 403) {
+      text = 'ADMIN 만 분석할 수 있습니다';
+    } else {
+      try { text = (await res.json()).message || text; } catch (ignored) { }
+    }
+    message.className = 'small ms-2 text-danger';
+    message.textContent = text;
+    button.disabled = false;
+  });
+</script>
+{{/aiEnabled}}
+{{^aiEnabled}}
+<p class="text-muted small">AI 기능이 꺼져 있습니다. (.env 의 AI_ENABLED, ANTHROPIC_API_KEY)</p>
+{{/aiEnabled}}
 {{> partials/footer}}
