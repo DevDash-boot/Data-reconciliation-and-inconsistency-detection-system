@@ -9,10 +9,13 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.IntStream;
 
 /**
  * 헤더가 있는 CSV 를 읽어 행 단위로 변환한다.
  * - 헤더가 다르면 파일 전체를 거부한다 (InvalidCsvException)
+ * - 컬럼 매핑(표준 → 파일 컬럼)을 받으면 헤더 일치 대신 매핑을 검증하고 컬럼을 표준 순서로 골라 쓴다 (#71)
  * - 개별 행의 오류는 건너뛰고 RowError 로 모은다
  * - UTF-8 BOM(엑셀 저장 파일) 을 처리한다
  */
@@ -28,6 +31,12 @@ public final class CsvTable {
     }
 
     public static <T> ParseResult<T> parse(Reader reader, List<String> expectedHeader, RowMapper<T> mapper) {
+        return parse(reader, expectedHeader, null, mapper);
+    }
+
+    /** mapping 이 null 이면 헤더가 표준과 정확히 같아야 한다 (기존 동작). */
+    public static <T> ParseResult<T> parse(Reader reader, List<String> expectedHeader, Map<String, String> mapping,
+                                           RowMapper<T> mapper) {
         BufferedReader br = (reader instanceof BufferedReader b) ? b : new BufferedReader(reader, 1 << 16);
         try {
             String line = br.readLine();
@@ -43,8 +52,14 @@ public final class CsvTable {
             } catch (IllegalArgumentException e) {
                 throw new InvalidCsvException("헤더를 읽을 수 없습니다: " + e.getMessage());
             }
-            if (!header.equals(expectedHeader)) {
-                throw new InvalidCsvException("헤더가 올바르지 않습니다. 기대: " + expectedHeader + " / 실제: " + header);
+            int[] idx;
+            if (mapping == null) {
+                if (!header.equals(expectedHeader)) {
+                    throw new InvalidCsvException("헤더가 올바르지 않습니다. 기대: " + expectedHeader + " / 실제: " + header);
+                }
+                idx = IntStream.range(0, expectedHeader.size()).toArray();
+            } else {
+                idx = ColumnMapping.resolve(expectedHeader, header, mapping);
             }
 
             List<T> valid = new ArrayList<>();
@@ -59,11 +74,15 @@ public final class CsvTable {
                 total++;
                 try {
                     List<String> cols = CsvParser.parseLine(line);
-                    if (cols.size() != expectedHeader.size()) {
+                    if (cols.size() != header.size()) {
                         throw new IllegalArgumentException(
-                                "컬럼 수가 다릅니다. 기대 " + expectedHeader.size() + "개, 실제 " + cols.size() + "개");
+                                "컬럼 수가 다릅니다. 기대 " + header.size() + "개, 실제 " + cols.size() + "개");
                     }
-                    valid.add(mapper.map(lineNo, cols.stream().map(String::trim).toList()));
+                    List<String> picked = new ArrayList<>(idx.length);
+                    for (int i : idx) {
+                        picked.add(cols.get(i).trim());
+                    }
+                    valid.add(mapper.map(lineNo, picked));
                 } catch (IllegalArgumentException | DateTimeException e) {
                     errors.add(new RowError(lineNo, e.getMessage()));
                 }

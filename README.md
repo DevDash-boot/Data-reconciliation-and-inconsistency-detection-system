@@ -96,7 +96,8 @@ bash scripts/gen-datasets.sh                                        # macOS / Li
 
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
-| POST | `/api/uploads` | ADMIN | CSV 업로드 (`type=PAYMENT\|ORDER`, `file`) |
+| POST | `/api/uploads` | ADMIN | CSV 업로드 (`type=PAYMENT\|ORDER`, `file`, 헤더가 다르면 `mapping` JSON) |
+| POST | `/api/uploads/mapping-suggestion` | ADMIN | AI 컬럼 매핑 제안 (`type`, `file`). 적재하지 않음. 헤더가 표준이면 AI 를 부르지 않음 |
 | GET | `/api/uploads` | USER | 업로드 이력 |
 | POST | `/api/jobs` | ADMIN | 대조 실행 (`strategy`, `mode`, `force`) — 새로 실행 201, 재사용 200 |
 | GET | `/api/jobs`, `/api/jobs/{id}` | USER | Job 조회 |
