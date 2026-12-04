@@ -1,0 +1,67 @@
+{{> partials/header}}
+<a href="/dashboard" class="btn btn-outline-secondary btn-sm mb-3">&larr; 대시보드</a>
+<h4>Job #{{jobId}} 원인 패턴 그룹 <small class="text-muted">OPEN {{openTotal}}건</small></h4>
+<p class="text-muted small">그룹은 규칙(유형, 다른 필드, 금액 방향, 상태 값)으로 묶습니다. AI 는 그룹 이름과 설명만 붙이고, 처리는 직접 확인한 뒤 버튼으로 합니다. 한 번에 최대 {{maxBulk}}건까지 바뀝니다.</p>
+
+{{#aiEnabled}}
+<button id="ai-label" class="btn btn-outline-primary btn-sm mb-3">AI 로 그룹 이름 붙이기 <span class="badge text-bg-warning">AI</span></button>
+<span id="ai-label-message" class="small ms-2"></span>
+{{/aiEnabled}}
+<div id="group-message" class="small mb-2"></div>
+
+<table class="table table-sm align-middle">
+  <thead><tr><th>규칙 그룹</th><th>건수</th><th>AI 추정 <span class="badge text-bg-warning">AI</span></th><th>샘플</th><th>처리</th></tr></thead>
+  <tbody>
+  {{#rows}}
+    <tr>
+      <td><span class="badge text-bg-secondary">{{type}}</span> {{ruleLabel}}</td>
+      <td>{{count}}{{#overLimit}} <span class="text-warning-emphasis small">(나눠서 처리)</span>{{/overLimit}}</td>
+      <td>{{#hasAi}}<div class="fw-bold">{{aiName}}</div><div class="small">{{aiDescription}}</div><div class="small text-muted">권장: {{aiRecommendation}}</div>{{/hasAi}}{{^hasAi}}<span class="text-muted small">-</span>{{/hasAi}}</td>
+      <td class="small">{{#samples}}<a href="/mismatches/{{.}}">#{{.}}</a> {{/samples}}</td>
+      <td class="text-nowrap">
+        <button class="btn btn-outline-success btn-sm group-action" data-key="{{key}}" data-label="{{ruleLabel}}" data-status="RESOLVED">RESOLVED</button>
+        <button class="btn btn-outline-secondary btn-sm group-action" data-key="{{key}}" data-label="{{ruleLabel}}" data-status="IGNORED">IGNORED</button>
+      </td>
+    </tr>
+  {{/rows}}
+  {{^hasRows}}<tr><td colspan="5" class="text-muted text-center">OPEN 불일치가 없습니다</td></tr>{{/hasRows}}
+  </tbody>
+</table>
+
+<script>
+  const show = (id, cls, text) => { const m = document.getElementById(id); m.className = 'small ' + cls; m.textContent = text; };
+  const errorText = async (res, fallback) => {
+    if (res.status === 403) { return 'ADMIN 만 할 수 있습니다'; }
+    try { return (await res.json()).message || fallback; } catch (ignored) { return fallback; }
+  };
+
+  // 그룹 일괄 처리: 그룹의 OPEN id 를 받아 기존 일괄 상태 변경 API 로 보낸다
+  document.querySelectorAll('.group-action').forEach(button => button.addEventListener('click', async () => {
+    const {key, label, status} = button.dataset;
+    const idsRes = await fetch('/api/jobs/{{jobId}}/mismatch-groups/ids?key=' + encodeURIComponent(key));
+    if (!idsRes.ok) { show('group-message', 'text-danger', await errorText(idsRes, 'id 를 가져오지 못했습니다')); return; }
+    const group = await idsRes.json();
+    const note = group.truncated ? `\n(전체 ${group.total}건 중 ${group.ids.length}건만 바뀝니다. 나머지는 다시 누르세요)` : '';
+    if (!confirm(`[${label}] ${group.ids.length}건을 ${status} 로 바꿉니다.${note}`)) { return; }
+    const res = await fetch('/api/mismatches/status', {
+      method: 'PATCH',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ids: group.ids, status: status, memo: '그룹 일괄 처리: ' + label})
+    });
+    if (res.ok) { location.reload(); return; }
+    show('group-message', 'text-danger', await errorText(res, '상태 변경에 실패했습니다'));
+  }));
+
+  const aiButton = document.getElementById('ai-label');
+  if (aiButton) {
+    aiButton.addEventListener('click', async () => {
+      aiButton.disabled = true;
+      show('ai-label-message', 'text-muted', '이름 붙이는 중...');
+      const res = await fetch('/api/jobs/{{jobId}}/mismatch-groups/ai-labels', {method: 'POST'});
+      if (res.ok) { location.reload(); return; }
+      show('ai-label-message', 'text-danger', await errorText(res, '실패했습니다'));
+      aiButton.disabled = false;
+    });
+  }
+</script>
+{{> partials/footer}}

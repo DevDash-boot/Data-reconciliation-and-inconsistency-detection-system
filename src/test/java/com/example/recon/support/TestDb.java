@@ -8,7 +8,7 @@ import java.util.List;
 public final class TestDb {
 
     private static final List<String> TABLES = List.of(
-            "mismatch_status_history", "mismatch_ai_analysis", "mismatch", "job_ai_summary", "reconciliation_job",
+            "mismatch_status_history", "mismatch_ai_analysis", "mismatch", "job_ai_summary", "mismatch_group_label", "reconciliation_job",
             "source_payment", "source_order", "upload_batch");
 
     private TestDb() {

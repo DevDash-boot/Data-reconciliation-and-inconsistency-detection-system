@@ -28,6 +28,7 @@ public class MismatchViewController {
     private final MismatchQueryService queryService;
     private final MismatchAnalysisService analysisService;
     private final NaturalSearchService naturalSearchService;
+    private final MismatchGroupService groupService;
 
     @GetMapping("/mismatches")
     public String list(@RequestParam(required = false) Long jobId,
@@ -111,6 +112,34 @@ public class MismatchViewController {
             model.addAttribute("analysisAt", String.valueOf(a.analyzedAt()).replace('T', ' ').replaceAll("\\.\\d+$", ""));
         });
         return "mismatch-detail";
+    }
+
+    /** 원인 패턴 그룹 화면 (#70). 그룹은 규칙으로 계산하고, AI 이름은 저장된 것이 있으면 보여 준다 */
+    @GetMapping("/jobs/{id}/groups")
+    public String groups(@PathVariable Long id, Model model) {
+        MismatchGroupsResponse res = groupService.groups(id);
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (MismatchGroupResponse g : res.groups()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("key", g.key());
+            row.put("ruleLabel", g.ruleLabel());
+            row.put("type", g.type().name());
+            row.put("count", g.count());
+            row.put("overLimit", g.count() > MismatchStatusService.MAX_BULK);
+            row.put("samples", g.sampleIds());
+            row.put("hasAi", !g.aiName().isEmpty());
+            row.put("aiName", g.aiName());
+            row.put("aiDescription", g.aiDescription());
+            row.put("aiRecommendation", g.aiRecommendation() == null ? "" : g.aiRecommendation().name());
+            rows.add(row);
+        }
+        model.addAttribute("jobId", id);
+        model.addAttribute("openTotal", res.openTotal());
+        model.addAttribute("rows", rows);
+        model.addAttribute("hasRows", !rows.isEmpty());
+        model.addAttribute("aiEnabled", groupService.isEnabled());
+        model.addAttribute("maxBulk", MismatchStatusService.MAX_BULK);
+        return "mismatch-groups";
     }
 
     private static List<Map<String, Object>> options(Enum<?>[] values, Enum<?> selected) {
