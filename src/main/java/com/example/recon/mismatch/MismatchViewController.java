@@ -27,6 +27,7 @@ public class MismatchViewController {
 
     private final MismatchQueryService queryService;
     private final MismatchAnalysisService analysisService;
+    private final NaturalSearchService naturalSearchService;
 
     @GetMapping("/mismatches")
     public String list(@RequestParam(required = false) Long jobId,
@@ -80,6 +81,7 @@ public class MismatchViewController {
         model.addAttribute("hasNext", result.page() + 1 < result.totalPages());
         model.addAttribute("prevUrl", base + "&page=" + (result.page() - 1));
         model.addAttribute("nextUrl", base + "&page=" + (result.page() + 1));
+        model.addAttribute("aiSearchEnabled", naturalSearchService.isEnabled());   // #69
         return "mismatches";
     }
 
