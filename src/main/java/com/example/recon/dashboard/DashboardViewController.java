@@ -1,5 +1,6 @@
 package com.example.recon.dashboard;
 
+import com.example.recon.common.exception.NotFoundException;
 import com.example.recon.job.JobResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
@@ -11,6 +12,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
@@ -23,6 +25,7 @@ import java.util.stream.Collectors;
 public class DashboardViewController {
 
     private final DashboardService dashboardService;
+    private final JobAiSummaryService summaryService;
 
     @GetMapping("/dashboard")
     public String dashboard(@RequestParam(required = false) Long jobId, Model model) {
@@ -51,7 +54,33 @@ public class DashboardViewController {
         }
         model.addAttribute("jobs", jobs);
         model.addAttribute("hasJobs", !jobs.isEmpty());
+
+        // AI 요약 (#68): 고른 Job, 없으면 가장 최근 성공 Job
+        Long summaryJobId = jobId != null ? jobId : s.recentJobs().stream()
+                .filter(j -> "SUCCESS".equals(j.status())).map(JobResponse::id).findFirst().orElse(null);
+        model.addAttribute("summaryJobId", summaryJobId == null ? "" : summaryJobId);
+        model.addAttribute("aiEnabled", summaryService.isEnabled());
+        Optional<JobAiSummaryResponse> summary = summaryJobId == null ? Optional.empty() : findSummary(summaryJobId);
+        model.addAttribute("hasSummary", summary.isPresent());
+        // AI 가 꺼져 있고 저장된 요약도 없으면 카드를 숨긴다
+        model.addAttribute("showSummaryCard", summaryJobId != null && (summaryService.isEnabled() || summary.isPresent()));
+        summary.ifPresent(a -> {
+            model.addAttribute("summaryHeadline", a.headline());
+            model.addAttribute("summaryText", a.summary());
+            model.addAttribute("summaryWatchPoints", a.watchPoints());
+            model.addAttribute("summaryCompared", a.previousJobId() == null ? "첫 성공 Job" : "Job #" + a.previousJobId() + " 과 비교");
+            model.addAttribute("summaryAt", String.valueOf(a.generatedAt()).replace('T', ' ').replaceAll("\\.\\d+$", ""));
+        });
         return "dashboard";
+    }
+
+    /** 없는 Job 번호를 넣어도 대시보드는 열리게 한다 */
+    private Optional<JobAiSummaryResponse> findSummary(Long jobId) {
+        try {
+            return summaryService.find(jobId);
+        } catch (NotFoundException e) {
+            return Optional.empty();
+        }
     }
 
     private static String strings(java.util.Collection<String> values) {

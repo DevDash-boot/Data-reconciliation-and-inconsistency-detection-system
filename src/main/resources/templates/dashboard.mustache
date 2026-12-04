@@ -12,6 +12,44 @@
   </div></div></div>
 </div>
 
+{{#showSummaryCard}}
+<div class="card mb-4">
+  <div class="card-header">Job #{{summaryJobId}} AI 요약 <span class="badge text-bg-warning">AI 추정</span></div>
+  <div class="card-body">
+    {{#hasSummary}}
+    <p class="fw-bold mb-2">{{summaryHeadline}}</p>
+    <p class="mb-2">{{summaryText}}</p>
+    <ul class="mb-2">{{#summaryWatchPoints}}<li>{{.}}</li>{{/summaryWatchPoints}}</ul>
+    <p class="text-muted small mb-2">{{summaryCompared}} · {{summaryAt}} · 숫자는 위 카드와 차트(서버 집계)를 기준으로 보세요.</p>
+    {{/hasSummary}}
+    {{^hasSummary}}<p class="text-muted small mb-2">아직 요약이 없습니다.</p>{{/hasSummary}}
+    {{#aiEnabled}}
+    <button id="ai-summary" class="btn btn-outline-primary btn-sm" data-refresh="{{hasSummary}}">{{#hasSummary}}다시 요약{{/hasSummary}}{{^hasSummary}}AI 요약 만들기{{/hasSummary}}</button>
+    <span id="ai-summary-message" class="small ms-2"></span>
+    {{/aiEnabled}}
+  </div>
+</div>
+{{#aiEnabled}}
+<script>
+  document.getElementById('ai-summary').addEventListener('click', async (e) => {
+    const button = e.currentTarget;
+    const message = document.getElementById('ai-summary-message');
+    button.disabled = true;
+    message.className = 'small ms-2 text-muted';
+    message.textContent = '요약 중...';
+    const res = await fetch('/api/jobs/{{summaryJobId}}/ai-summary?refresh=' + (button.dataset.refresh === 'true'), {method: 'POST'});
+    if (res.ok) { location.reload(); return; }
+    let text = '요약에 실패했습니다';
+    if (res.status === 403) { text = 'ADMIN 만 요약을 만들 수 있습니다'; }
+    else { try { text = (await res.json()).message || text; } catch (ignored) { } }
+    message.className = 'small ms-2 text-danger';
+    message.textContent = text;
+    button.disabled = false;
+  });
+</script>
+{{/aiEnabled}}
+{{/showSummaryCard}}
+
 <div class="row g-4 mb-4">
   <div class="col-md-4"><div class="card"><div class="card-header">유형별</div><div class="card-body"><canvas id="typeChart"></canvas></div></div></div>
   <div class="col-md-4"><div class="card"><div class="card-header">상태별</div><div class="card-body"><canvas id="statusChart"></canvas></div></div></div>

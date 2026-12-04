@@ -82,6 +82,9 @@ AI 기능을 켜면 위 표의 "AI 가 보는 데이터" 가 Anthropic API 로 �
 - AI 는 변화의 의미를 문장으로 설명한다. 응답의 숫자는 화면에 쓰지 않고, 숫자 표는 서버 값으로 그린다
 - Job 완료 시 자동 생성은 `recon.ai.job-summary.auto` (기본 false). 수동: `POST /api/jobs/{id}/ai-summary`
 - AI 호출이 실패해도 Job 은 `SUCCESS` 그대로
+- 구현: Job 커밋 뒤 `JobSucceededEvent` 를 발행하고, `JobAiSummaryListener` 가 비동기(`@Async`)로 받는다. Job API 응답은 AI 를 기다리지 않는다
+- 일별 추이는 Job 하나 안에서는 의미가 없어서 전체 Job 의 최근 14일 발견 건수를 참고 정보로 넘긴다
+- 화면: 대시보드 상단 카드 (고른 Job, 없으면 가장 최근 성공 Job). AI 가 꺼져 있고 요약도 없으면 숨긴다
 
 ### (3) 자연어 검색 (#69)
 
