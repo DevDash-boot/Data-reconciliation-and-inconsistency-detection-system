@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * 불일치 목록/상세 화면. 템플릿에서 다루기 쉽도록 Map 으로 값을 넘긴다.
@@ -25,6 +26,7 @@ import java.util.Map;
 public class MismatchViewController {
 
     private final MismatchQueryService queryService;
+    private final MismatchAnalysisService analysisService;
 
     @GetMapping("/mismatches")
     public String list(@RequestParam(required = false) Long jobId,
@@ -93,6 +95,19 @@ public class MismatchViewController {
         model.addAttribute("resolvedBy", m.resolvedBy() == null ? "" : m.resolvedBy());
         model.addAttribute("memo", m.memo() == null ? "" : m.memo());
         model.addAttribute("createdAt", String.valueOf(m.createdAt()).replace('T', ' '));
+
+        // AI 원인 분석 (#67): 저장된 결과가 있으면 보여 주고, 켜져 있으면 분석 버튼을 보인다
+        model.addAttribute("aiEnabled", analysisService.isEnabled());
+        Optional<MismatchAnalysisResponse> analysis = analysisService.find(id);
+        model.addAttribute("hasAnalysis", analysis.isPresent());
+        analysis.ifPresent(a -> {
+            model.addAttribute("analysisCause", a.cause());
+            model.addAttribute("analysisEvidence", a.evidence() == null ? "" : a.evidence());
+            model.addAttribute("analysisRecommendation", a.recommendation().name());
+            model.addAttribute("analysisConfidence", a.confidence().name());
+            model.addAttribute("analysisBy", a.analyzedBy());
+            model.addAttribute("analysisAt", String.valueOf(a.analyzedAt()).replace('T', ' ').replaceAll("\\.\\d+$", ""));
+        });
         return "mismatch-detail";
     }
 

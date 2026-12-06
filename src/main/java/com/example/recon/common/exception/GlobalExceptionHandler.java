@@ -1,5 +1,7 @@
 package com.example.recon.common.exception;
 
+import com.example.recon.ai.AiCallException;
+import com.example.recon.ai.AiUnavailableException;
 import com.example.recon.upload.InvalidCsvException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -33,6 +35,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ErrorResponse> tooLarge(MaxUploadSizeExceededException e) {
         return build(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE", "업로드 파일이 너무 큽니다");
+    }
+
+    @ExceptionHandler(AiUnavailableException.class)
+    public ResponseEntity<ErrorResponse> aiDisabled(AiUnavailableException e) {
+        return build(HttpStatus.SERVICE_UNAVAILABLE, "AI_DISABLED", e.getMessage());
+    }
+
+    @ExceptionHandler(AiCallException.class)
+    public ResponseEntity<ErrorResponse> aiError(AiCallException e) {
+        return build(HttpStatus.BAD_GATEWAY, "AI_ERROR", e.getMessage());
     }
 
     private ResponseEntity<ErrorResponse> build(HttpStatus status, String code, String message) {
