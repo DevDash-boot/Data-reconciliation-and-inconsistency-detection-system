@@ -107,6 +107,8 @@ bash scripts/gen-datasets.sh                                        # macOS / Li
 | GET | `/api/dashboard/summary` | USER | 통계 |
 | POST | `/api/mismatches/{id}/ai-analysis` | ADMIN | AI 원인 분석 (`refresh`). 결과가 있으면 재사용. 꺼져 있으면 503 |
 | GET | `/api/mismatches/{id}/ai-analysis` | USER | 저장된 AI 분석 (없으면 204) |
+| POST | `/api/jobs/{id}/ai-summary` | ADMIN | AI Job 요약 (`refresh`). 직전 성공 Job 과 비교. 성공한 Job 만 |
+| GET | `/api/jobs/{id}/ai-summary` | USER | 저장된 AI Job 요약 (없으면 204) |
 
 ## 7. 성능
 

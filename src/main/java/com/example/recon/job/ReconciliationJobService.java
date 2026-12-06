@@ -17,6 +17,7 @@ import com.example.recon.upload.UploadBatch;
 import com.example.recon.upload.UploadBatchRepository;
 import com.example.recon.upload.UploadType;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -59,6 +60,7 @@ public class ReconciliationJobService {
     private final PlatformTransactionManager transactionManager;
     private final int partitions;
     private final String defaultMode;
+    private final ApplicationEventPublisher events;
 
     public ReconciliationJobService(UploadBatchRepository batchRepository,
                                     ReconciliationJobRepository jobRepository,
@@ -67,7 +69,8 @@ public class ReconciliationJobService {
                                     JobCleanup jobCleanup,
                                     PlatformTransactionManager transactionManager,
                                     @Value("${recon.chunk.partitions:16}") int partitions,
-                                    @Value("${recon.engine.default-mode:IN_MEMORY}") String defaultMode) {
+                                    @Value("${recon.engine.default-mode:IN_MEMORY}") String defaultMode,
+                                    ApplicationEventPublisher events) {
         this.batchRepository = batchRepository;
         this.jobRepository = jobRepository;
         this.rowLoader = rowLoader;
@@ -76,6 +79,7 @@ public class ReconciliationJobService {
         this.transactionManager = transactionManager;
         this.partitions = partitions;
         this.defaultMode = defaultMode;
+        this.events = events;
     }
 
     public JobResponse run(JobRequest request) {
@@ -125,7 +129,10 @@ public class ReconciliationJobService {
 
         // 3) 실행
         try {
-            return tx.execute(status -> execute(jobId, strategy, mode));
+            JobResponse result = tx.execute(status -> execute(jobId, strategy, mode));
+            // 커밋이 끝난 뒤 알린다. 받는 쪽(AI 요약 #68)의 실패가 Job 결과에 영향을 주지 않게 한다
+            events.publishEvent(new JobSucceededEvent(jobId));
+            return result;
         } catch (RuntimeException e) {
             log.error("Job #{} 실행 실패", jobId, e);
             tx.executeWithoutResult(status ->
