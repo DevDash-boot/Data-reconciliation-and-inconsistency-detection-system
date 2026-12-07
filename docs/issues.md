@@ -494,3 +494,194 @@ Wiki: 2. 도메인 정의 (불일치 유형)
 - [ ] 클론 후 README만 보고 실행 가능
 - [ ] 성능 수치와 근거(Wiki 링크)가 README에 있다
 ```
+
+---
+
+# M6. 실무 적용 (설계)
+
+> M5 는 AI 보조 기능(#67~#72) 이다. M6 은 설계만 끝난 상태이며, 이슈 번호는 등록할 때 정해지므로 `P1`~`P8` 로 적었다.
+> 등록 순서: P1 → P3 → P5 → P8 → P2 → P4 → P6 → P7 (선행 이슈가 먼저 오도록). 본문의 `P번호` 는 실제 번호로 바꿔서 등록한다.
+> 설계 상세: [design-production-roadmap.md](design-production-roadmap.md)
+
+## P1 [Feature] 대조 기간(window) 과 거래 시각 도입
+`Labels: type:feature, priority:high` · `Milestone: M6` · `Size M`
+
+```markdown
+## 목적
+배치 전체가 아니라 "특정 기간" 의 거래만 대조할 수 있게 한다. 날짜 경계 처리(P2)와 정기 대조(P7)의 기반.
+
+## 작업 내용
+- [ ] `Row` 에 `occurredAt` 추가 (A: paid_at, B: ordered_at), `RowLoader` IN_MEMORY·CHUNKED 쿼리 수정
+- [ ] `JobRequest` 에 선택 파라미터 `periodFrom`, `periodTo` (yyyy-MM-dd, Asia/Seoul, [from, to+1일))
+- [ ] 기간 밖 행은 `outOfPeriodA/B` 로 따로 집계
+- [ ] jobKey 에 기간 포함 (기간 없으면 기존 형식 유지)
+- [ ] `reconciliation_job.period_from/period_to` 추가, 응답·대시보드에 표시
+
+## 완료 조건
+- [ ] 기간 없는 요청이 기존 `data/*/expected.properties` 와 일치 (회귀)
+- [ ] 경계 테스트: from 00:00:00 포함, to 다음날 00:00:00 제외
+- [ ] `ChunkEquivalenceTest` 에 기간 지정 시나리오 추가, 통과
+
+## 참고
+설계: design-production-roadmap.md P1
+```
+
+## P2 [Feature] 날짜 경계 유예와 보류(tentative) 표시
+`Labels: type:feature, priority:high` · `Milestone: M6` · `Size M` · 선행: P1
+
+```markdown
+## 목적
+자정 전후로 주문·결제가 갈린 정상 거래가 불일치로 두 번 잡히지 않게 한다.
+
+## 작업 내용
+- [ ] 요청 파라미터 `graceMinutes` (기본 0 = 기존 동작)
+- [ ] 읽기 범위 [from-grace, to+grace), 보고 범위는 키의 대표 시각(가장 이른 occurredAt)이 [from, to) 인 것만
+- [ ] 짝 없는 MISSING 중 시각이 to-grace 이후면 `tentative=true`, `tentative_reason=CUTOFF`
+- [ ] `mismatch.tentative/tentative_reason` 추가, 목록·대시보드 필터 (`tentative=false` 기본)
+- [ ] 생성기 `--cutoff-rate` + expected 에 `tentative` 건수 추가
+
+## 완료 조건
+- [ ] 경계를 넘는 정상 거래가 연속된 두 날짜 Job 어디에도 불일치로 나오지 않음
+- [ ] 같은 키가 두 날짜 Job 에 동시에 보고되지 않음
+- [ ] 판정에 현재 시각을 쓰지 않음 (같은 요청 → 같은 결과)
+- [ ] IN_MEMORY = CHUNKED
+
+## 참고
+ADR-011, 설계 P2
+```
+
+## P3 [Feature] 취소·부분취소 순액 대조 (NET 전략)
+`Labels: type:feature, priority:high` · `Milestone: M6` · `Size M`
+
+```markdown
+## 목적
+부분취소·환불 건이 VALUE_DIFF 노이즈로 쌓이지 않도록 순액으로 비교한다.
+
+## 작업 내용
+- [ ] 결제 CSV 선택 컬럼 `cancel_amount`, 주문 CSV 선택 컬럼 `refund_amount` (없으면 0), 원천 테이블 컬럼 추가
+- [ ] ScopeRules: `partial_cancelled` → PAID 로 범위 포함
+- [ ] `NetAmountStrategy` (NET): (amount - cancel_amount) vs (total_amount - refund_amount)
+- [ ] diff_detail 에 원액·취소액·순액 기록
+- [ ] #71 매핑 제안 표준 컬럼에 두 컬럼 추가
+- [ ] 생성기 `--partial-cancel-rate` + `expected-net.properties`
+
+## 완료 조건
+- [ ] EXACT 결과는 기존 expected 와 그대로 일치
+- [ ] NET 결과가 expected-net 과 100% 일치
+- [ ] 두 컬럼이 없는 기존 CSV 가 그대로 업로드됨
+
+## 참고
+ADR-001, ADR-007, 설계 P3
+```
+
+## P4 [Feature] 불일치 연속 추적과 자동 해소
+`Labels: type:feature, priority:high` · `Milestone: M6` · `Size L` · 선행: P1
+
+```markdown
+## 목적
+같은 범위를 다시 대조했을 때 해결된 건은 자동으로 닫고, 사람이 처리한 결과는 이어받는다.
+
+## 작업 내용
+- [ ] `reconciliation_job.scope_key` (전략 + 기간). 기간 없는 Job 은 대상 아님
+- [ ] Job 성공 이벤트(AFTER_COMMIT)에서 같은 scope 의 직전 성공 Job 과 비교
+  - [ ] 해소: 직전 OPEN 인데 이번에 없는 키 → RESOLVED (system:auto, "Job #N 에서 해소")
+  - [ ] 이어받기: 직전 IGNORED/RESOLVED + 이번에도 같은 키·같은 유형 → 같은 상태
+  - [ ] `mismatch.first_seen_job_id` 기록
+- [ ] MismatchStatusService 일괄 경로 사용 (전이 규칙 + 이력 + 전부 또는 전무)
+- [ ] 이력에 `actor_type` (USER / SYSTEM)
+- [ ] 재실행 API `POST /api/jobs/{id}/carry-over` (멱등)
+
+## 완료 조건
+- [ ] 해소·이어받기·유형 변경(이어받지 않음) 시나리오 테스트
+- [ ] 중간 실패 시 하나도 바뀌지 않음
+- [ ] carry-over 를 두 번 호출해도 결과 같음
+- [ ] 대조 판정(expected 일치)은 영향 없음
+
+## 참고
+ADR-012, 설계 P4
+```
+
+## P5 [Feature] 업로드 중복 방지 (파일 해시)
+`Labels: type:feature, priority:medium` · `Milestone: M6` · `Size S`
+
+```markdown
+## 목적
+같은 파일을 두 번 올려도 배치와 Job 이 중복으로 생기지 않게 한다.
+
+## 작업 내용
+- [ ] SHA-256(파일 바이트 + 정규화한 mapping JSON) → `upload_batch.content_hash`
+- [ ] `UNIQUE(type, content_hash)`, 같으면 기존 배치 반환 (200, reused=true), 새로 적재면 201
+- [ ] `force=true` 면 적재하고 content_hash 는 NULL
+
+## 완료 조건
+- [ ] 같은 파일 재업로드 → 같은 batchId
+- [ ] 동시에 두 번 올려도 배치 1개 (UNIQUE 최종 방어)
+- [ ] 매핑이 다르면 다른 배치
+```
+
+## P6 [Feature] 원천 수집 어댑터 (PortOne API, 내부 주문)
+`Labels: type:feature, priority:medium` · `Milestone: M6` · `Size L` · 선행: P1, P5
+
+```markdown
+## 목적
+CSV 를 손으로 받아 올리지 않고 기간 단위로 원천 데이터를 가져온다.
+
+## 작업 내용
+- [ ] `SourceFetcher` 인터페이스 (type, fetch(from, to))
+- [ ] 가져온 행은 CSV 업로드와 같은 검증·JDBC batch 적재 경로 사용
+- [ ] `upload_batch.origin` (CSV/API), `period_from/period_to`
+- [ ] `PortOnePaymentFetcher`: 기간 필터 + 페이지 반복, 재시도 3회(지수 백오프), 실패 시 배치 미생성
+- [ ] `DropFolderFetcher`: 지정 폴더의 주문 CSV (내부 주문 기본 구현)
+- [ ] `POST /api/ingest` (type, from, to) — ADMIN
+- [ ] 키는 `.env` (`PORTONE_API_SECRET`), 로그에 키·헤더 남기지 않음, 개인정보 컬럼 미적재
+
+## 완료 조건
+- [ ] MockRestServiceServer 로 네트워크 없이 테스트 통과
+- [ ] 같은 기간 재수집, 내용 같음 → 기존 배치 재사용 (P5)
+- [ ] 중간 페이지 실패 → 부분 적재 없음
+
+## 참고
+ADR-013, 설계 P6
+```
+
+## P7 [Feature] 기간 기반 정기 대조
+`Labels: type:feature, priority:medium` · `Milestone: M6` · `Size M` · 선행: P4, P6
+
+```markdown
+## 목적
+매일 어제 날짜를 자동으로 수집·대조하고, 빠진 날짜와 보류 건을 다시 확인한다.
+
+## 작업 내용
+- [ ] `scheduled_run(run_date UNIQUE, status, job_id, attempts, last_error)`
+- [ ] 매일 03:00 (설정) 대상 = 어제(Asia/Seoul, Clock 주입): 수집 → 기간 Job(grace 설정값) → P4 자동 해소
+- [ ] 시작 시 최근 N일(기본 7) 미성공 날짜 따라잡기
+- [ ] 어제 Job 에 tentative 가 있으면 데이터 도착 후 어제 날짜 재대조
+- [ ] `recon.schedule.mode=LATEST_BATCH | DAILY_PERIOD` (기존 방식 유지)
+- [ ] `GET /api/scheduled-runs?from&to`
+
+## 완료 조건
+- [ ] 서버 두 대가 동시에 돌아도 같은 날짜는 한 번만 실행
+- [ ] 하루 빠뜨린 뒤 재기동 → 그 날짜가 채워짐
+- [ ] Clock 고정 테스트로 날짜 계산 검증
+```
+
+## P8 [Feature] 알림 채널과 규칙
+`Labels: type:feature, priority:medium` · `Milestone: M6` · `Size M`
+
+```markdown
+## 목적
+Job 실패, 불일치 급증, 큰 금액 차이를 사람이 바로 알게 한다.
+
+## 작업 내용
+- [ ] `Notifier` 인터페이스 + Slack Webhook / 메일 / 로그(기본) 구현, 설정은 `.env`
+- [ ] 규칙: JOB_FAILED, MISMATCH_SPIKE(보류 제외 OPEN 건수·증가율), AMOUNT_GAP(VALUE_DIFF 금액차 합계)
+- [ ] `JobFailedEvent` 추가, `@TransactionalEventListener(AFTER_COMMIT)` + 비동기
+- [ ] `notification_log UNIQUE(rule, job_id)` 로 중복 방지
+- [ ] 메시지에는 건수·금액·Job 링크만 (키·개인정보 제외)
+- [ ] (P7 이후) RUN_MISSED 규칙
+
+## 완료 조건
+- [ ] 알림 전송 실패가 Job 결과에 영향 없음
+- [ ] 같은 Job 에 같은 규칙 알림은 한 번만
+- [ ] 임계치 경계 테스트
+```

@@ -56,3 +56,26 @@ com.example.recon
 - 로컬: Docker Compose (MySQL 8.0), 설정은 `.env` → `application.yml`
 - 테스트: H2 (MySQL 모드), `application-test.yaml`
 - 성능 측정: `perf` 프로파일 + PerfRunner
+
+## 계획: 실무 적용(M6) 후의 흐름 (설계 단계, 미구현)
+상세는 [실무 적용 로드맵](../design-production-roadmap.md), 결정은 ADR-011 ~ 013.
+```
+[ingest] SourceFetcher (PortOne API / 주문 폴더) ─┐
+CSV 업로드 ───────────────────────────────────────┴▶ 같은 검증·적재 경로 (content_hash 로 중복 방지)
+                                   │
+ [schedule] 매일 어제 날짜 ─▶ Job(기간 + 유예, 전략 EXACT|NET)
+                                   │  넓게 읽고 → 대표 시각이 기간 안인 키만 보고, 경계 근처 MISSING 은 tentative
+                                   ▼
+                             mismatch + job 요약
+                                   │ JobSucceededEvent (AFTER_COMMIT)
+                    ┌──────────────┴──────────────┐
+                    ▼                             ▼
+     같은 scope 직전 Job 과 비교            [notify] 알림 규칙
+     (자동 해소·처리 이어받기, 이력)         (Slack / 메일)
+```
+| 추가 예정 패키지 | 책임 |
+|---|---|
+| `ingest` | `SourceFetcher` 구현체, 수집 API, 재시도 |
+| `schedule` (job 에서 분리) | `scheduled_run` 기록, 빠진 날짜 따라잡기, 보류 재확인 |
+| `notify` | `Notifier`(Slack/메일/로그), 알림 규칙, `notification_log` |
+| `mismatch` (확장) | 직전 Job 과의 이어 보기(carry-over) |
