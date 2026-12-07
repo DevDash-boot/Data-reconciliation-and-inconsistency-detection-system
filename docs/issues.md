@@ -499,12 +499,36 @@ Wiki: 2. 도메인 정의 (불일치 유형)
 
 # M6. 실무 적용 (설계)
 
-> M5 는 AI 보조 기능(#67~#72) 이다. M6 은 설계만 끝난 상태이며, 이슈 번호는 등록할 때 정해지므로 `P1`~`P8` 로 적었다.
-> 등록 순서: P1 → P3 → P5 → P8 → P2 → P4 → P6 → P7 (선행 이슈가 먼저 오도록). 본문의 `P번호` 는 실제 번호로 바꿔서 등록한다.
+> M5 는 AI 보조 기능(#67~#72) 이다. M6 은 설계만 끝난 상태이며, 이슈 번호는 등록할 때 정해지므로 `P0`~`P11` 로 적었다.
+> P0, P9~P11 과 P6·P8 의 일부 항목은 1차 설계(P1~P8)를 실무 기준으로 재검토하며 보완했다 (설계 문서 2.1 절).
+> 등록 순서: P0 → P1 → P3 → P5 → P9 → P10 → P8 → P2 → P4 → P6 → P7 → P11 (선행 이슈가 먼저 오도록). 본문의 `P번호` 는 실제 번호로 바꿔서 등록한다.
 > 설계 상세: [design-production-roadmap.md](design-production-roadmap.md)
 
+## P0 [Setup] 스키마 마이그레이션(Flyway) 도입
+`Labels: type:setup, priority:high` · `Milestone: M6` · `Size M`
+
+```markdown
+## 목적
+M6 의 스키마 변경을 되돌릴 수 있고 기록이 남는 마이그레이션으로 관리한다. `ddl-auto: update` 를 운영에서 쓰지 않는다.
+
+## 작업 내용
+- [ ] `flyway-core`, `flyway-mysql` 추가, `db/migration/V1__baseline.sql` (현재 스키마, 인덱스·UNIQUE 이름 유지)
+- [ ] 기존 DB 는 `baseline-on-migrate=true`, `baseline-version=1`
+- [ ] `ddl-auto: validate` 로 전환
+- [ ] 테스트(H2 MODE=MySQL)도 같은 마이그레이션 사용, 문법이 갈리면 `db/migration/{vendor}`
+- [ ] README 실행 방법·문제 해결에 마이그레이션 안내 추가
+
+## 완료 조건
+- [ ] 빈 DB → 마이그레이션 → validate 통과
+- [ ] 기존 `ddl-auto` 로 만든 DB 에서도 앱이 뜸 (baseline)
+- [ ] `./gradlew test` 전부 통과
+
+## 참고
+설계: design-production-roadmap.md P0
+```
+
 ## P1 [Feature] 대조 기간(window) 과 거래 시각 도입
-`Labels: type:feature, priority:high` · `Milestone: M6` · `Size M`
+`Labels: type:feature, priority:high` · `Milestone: M6` · `Size M` · 선행: P0
 
 ```markdown
 ## 목적
@@ -551,7 +575,7 @@ ADR-011, 설계 P2
 ```
 
 ## P3 [Feature] 취소·부분취소 순액 대조 (NET 전략)
-`Labels: type:feature, priority:high` · `Milestone: M6` · `Size M`
+`Labels: type:feature, priority:high` · `Milestone: M6` · `Size M` · 선행: P0
 
 ```markdown
 ## 목적
@@ -575,7 +599,7 @@ ADR-001, ADR-007, 설계 P3
 ```
 
 ## P4 [Feature] 불일치 연속 추적과 자동 해소
-`Labels: type:feature, priority:high` · `Milestone: M6` · `Size L` · 선행: P1
+`Labels: type:feature, priority:high` · `Milestone: M6` · `Size L` · 선행: P1, P9
 
 ```markdown
 ## 목적
@@ -590,6 +614,7 @@ ADR-001, ADR-007, 설계 P3
 - [ ] MismatchStatusService 일괄 경로 사용 (전이 규칙 + 이력 + 전부 또는 전무)
 - [ ] 이력에 `actor_type` (USER / SYSTEM)
 - [ ] 재실행 API `POST /api/jobs/{id}/carry-over` (멱등)
+- [ ] 직전 Job 후보에서 `SUPERSEDED` 제외, 이어받기 코드는 P9 와 공유 (`reason` 도 이어받음, P10 이후)
 
 ## 완료 조건
 - [ ] 해소·이어받기·유형 변경(이어받지 않음) 시나리오 테스트
@@ -602,7 +627,7 @@ ADR-012, 설계 P4
 ```
 
 ## P5 [Feature] 업로드 중복 방지 (파일 해시)
-`Labels: type:feature, priority:medium` · `Milestone: M6` · `Size S`
+`Labels: type:feature, priority:medium` · `Milestone: M6` · `Size S` · 선행: P0
 
 ```markdown
 ## 목적
@@ -619,7 +644,7 @@ ADR-012, 설계 P4
 - [ ] 매핑이 다르면 다른 배치
 ```
 
-## P6 [Feature] 원천 수집 어댑터 (PortOne API, 내부 주문)
+## P6 [Feature] 원천 수집 어댑터 (PortOne API, 내부 주문)와 수집 완전성 검증
 `Labels: type:feature, priority:medium` · `Milestone: M6` · `Size L` · 선행: P1, P5
 
 ```markdown
@@ -634,11 +659,16 @@ CSV 를 손으로 받아 올리지 않고 기간 단위로 원천 데이터를 �
 - [ ] `DropFolderFetcher`: 지정 폴더의 주문 CSV (내부 주문 기본 구현)
 - [ ] `POST /api/ingest` (type, from, to) — ADMIN
 - [ ] 키는 `.env` (`PORTONE_API_SECRET`), 로그에 키·헤더 남기지 않음, 개인정보 컬럼 미적재
+- [ ] 수집 완전성 검증: PortOne 전체 건수(응답에 있을 때) vs 받은 행 수, DropFolder 는 통제 파일(`.ctl`: rows, amount_sum) vs 적재 건수·합계
+- [ ] 불일치면 배치 미생성(수집 실패), `upload_batch.expected_rows/expected_amount_sum/verified`
+- [ ] `recon.ingest.require-control-file` (기본 false, true 면 통제 파일 없는 주문 파일 거부)
 
 ## 완료 조건
 - [ ] MockRestServiceServer 로 네트워크 없이 테스트 통과
 - [ ] 같은 기간 재수집, 내용 같음 → 기존 배치 재사용 (P5)
 - [ ] 중간 페이지 실패 → 부분 적재 없음
+- [ ] 통제 파일 건수·합계 불일치 → 배치 미생성, 사유 기록
+- [ ] 수집 중 원천 건수가 바뀌면 다시 받음 (최대 2회)
 
 ## 참고
 ADR-013, 설계 P6
@@ -665,8 +695,8 @@ ADR-013, 설계 P6
 - [ ] Clock 고정 테스트로 날짜 계산 검증
 ```
 
-## P8 [Feature] 알림 채널과 규칙
-`Labels: type:feature, priority:medium` · `Milestone: M6` · `Size M`
+## P8 [Feature] 알림 채널과 규칙, 운영 지표
+`Labels: type:feature, priority:medium` · `Milestone: M6` · `Size M` · 선행: P0
 
 ```markdown
 ## 목적
@@ -678,10 +708,85 @@ Job 실패, 불일치 급증, 큰 금액 차이를 사람이 바로 알게 한�
 - [ ] `JobFailedEvent` 추가, `@TransactionalEventListener(AFTER_COMMIT)` + 비동기
 - [ ] `notification_log UNIQUE(rule, job_id)` 로 중복 방지
 - [ ] 메시지에는 건수·금액·Job 링크만 (키·개인정보 제외)
-- [ ] (P7 이후) RUN_MISSED 규칙
+- [ ] (P7 이후) RUN_MISSED, (P6 이후) INGEST_FAILED, (P4 이후) CARRY_OVER_FAILED 규칙 — Job 없는 알림은 `UNIQUE(rule, target_key)`
+- [ ] Micrometer 지표: `recon.job.duration`, `recon.job.mismatches`, `recon.mismatch.open`, `recon.ingest.rows` (태그에 키·사용자 없음)
+- [ ] `/actuator/prometheus` 노출은 설정으로 켬(기본 꺼짐), 켜면 ADMIN 인증 또는 관리 포트 분리
 
 ## 완료 조건
 - [ ] 알림 전송 실패가 Job 결과에 영향 없음
 - [ ] 같은 Job 에 같은 규칙 알림은 한 번만
 - [ ] 임계치 경계 테스트
+```
+
+## P9 [Feature] Job 재실행 시 이력 보존 (삭제 대신 대체)
+`Labels: type:feature, priority:high` · `Milestone: M6` · `Size M` · 선행: P0
+
+```markdown
+## 목적
+`force` 재실행이 기존 Job 의 불일치와 사람이 남긴 처리 이력을 지우지 않게 한다.
+
+## 작업 내용
+- [ ] `JobStatus.SUPERSEDED`, `reconciliation_job.superseded_by_job_id`
+- [ ] force: 기존 Job → SUPERSEDED + active_key NULL → 새 Job 실행
+- [ ] 새 Job 성공 시 같은 키·같은 유형의 처리 상태 이어받기 (한 트랜잭션, actor_type=SYSTEM, "Job #M 재실행에서 이어받음")
+- [ ] 새 Job 실패 시 기존 Job 을 SUCCESS·active_key 로 복구, 서버 중단 시 `JobRecovery` 가 같은 복구
+- [ ] Job·불일치 목록·대시보드 기본값에서 SUPERSEDED 제외 (`includeSuperseded=true`)
+- [ ] `JobCleanup` 은 삭제 API 전용(ADMIN + `confirm=jobId`)으로만 남김
+
+## 완료 조건
+- [ ] IGNORED 처리 후 force 재실행 → 새 Job 의 같은 키가 IGNORED, 기존 Job·이력 보존
+- [ ] 유형이 바뀐 키는 OPEN
+- [ ] 재실행 실패 → 기존 Job 이 SUCCESS 로 남음
+- [ ] 대조 판정(expected 일치)은 영향 없음
+
+## 참고
+ADR-014, 설계 P9
+```
+
+## P10 [Feature] 처리 사유 코드와 결과 CSV 내보내기
+`Labels: type:feature, priority:medium` · `Milestone: M6` · `Size M` · 선행: P0
+
+```markdown
+## 목적
+무시(IGNORED)한 근거를 집계·소명할 수 있게 하고, 결과와 처리 이력을 업무 담당자에게 파일로 넘길 수 있게 한다.
+
+## 작업 내용
+- [ ] `MismatchReason` enum (TIMING, TEST_ORDER, MANUAL_ADJUSTED, KNOWN_ISSUE, DUPLICATE_SOURCE, OTHER)
+- [ ] IGNORED 로 바꿀 때 reason 필수, OTHER 면 memo 필수 (단건·일괄 동일, 일괄은 전부 또는 전무)
+- [ ] `mismatch.reason`, `mismatch_status_history.reason`, 기존 IGNORED 는 마이그레이션으로 OTHER
+- [ ] 대시보드에 사유별 IGNORED 건수
+- [ ] `GET /api/jobs/{id}/mismatches/export` (목록과 같은 필터), `GET /api/mismatch-history/export?from&to`
+- [ ] StreamingResponseBody + JDBC 커서, UTF-8 BOM, CSV 수식 주입 방지(`= + - @` 앞에 `'`)
+- [ ] 내보내기 요청 로그 (사용자, Job, 건수)
+
+## 완료 조건
+- [ ] reason 없이 IGNORED → 400, 일괄 중 하나라도 위반 → 전체 미변경
+- [ ] 내보내기 건수 = 같은 필터 목록 건수
+- [ ] 엑셀에서 한글이 깨지지 않음, 수식 문자 이스케이프 테스트
+
+## 참고
+설계 P10
+```
+
+## P11 [Chore] 원천 데이터 보존 기간과 정리
+`Labels: type:setup, priority:low` · `Milestone: M6` · `Size S` · 선행: P6, P9
+
+```markdown
+## 목적
+매일 수집으로 쌓이는 원천 행을 보존 기간이 지나면 정리해 성능과 개인정보 최소 보관을 지킨다. 대조 결과와 처리 이력은 남긴다.
+
+## 작업 내용
+- [ ] `recon.retention.source-days` (기본 꺼짐)
+- [ ] 기간 지난 배치의 `source_payment/source_order` 행만 삭제 (`LIMIT 10000` 반복), `upload_batch.purged_at`
+- [ ] 그 배치를 쓰는 Job 에 OPEN 불일치가 있으면 건너뜀
+- [ ] 정리된 배치로 Job 실행 요청 → 409
+- [ ] 날짜별 UNIQUE 로 다중 서버에서 한 대만 실행, 결과를 로그·지표로
+
+## 완료 조건
+- [ ] 경계(정확히 N일) 테스트
+- [ ] Job·불일치·이력·배치 메타는 유지
+- [ ] OPEN 이 남은 배치는 정리되지 않음
+
+## 참고
+설계 P11
 ```

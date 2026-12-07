@@ -58,7 +58,7 @@ com.example.recon
 - 성능 측정: `perf` 프로파일 + PerfRunner
 
 ## 계획: 실무 적용(M6) 후의 흐름 (설계 단계, 미구현)
-상세는 [실무 적용 로드맵](../design-production-roadmap.md), 결정은 ADR-011 ~ 013.
+상세는 [실무 적용 로드맵](../design-production-roadmap.md), 결정은 ADR-011 ~ 014.
 ```
 [ingest] SourceFetcher (PortOne API / 주문 폴더) ─┐
 CSV 업로드 ───────────────────────────────────────┴▶ 같은 검증·적재 경로 (content_hash 로 중복 방지)
