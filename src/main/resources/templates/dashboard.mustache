@@ -62,7 +62,7 @@
   <tbody>
   {{#jobs}}
     <tr><td>#{{id}}</td><td>{{status}}</td><td>{{strategy}}</td><td>{{totalA}}</td><td>{{totalB}}</td><td>{{mismatches}}</td>
-        <td><a href="/mismatches?jobId={{id}}">보기</a></td></tr>
+        <td><a href="/mismatches?jobId={{id}}">보기</a> · <a href="/jobs/{{id}}/groups">그룹</a></td></tr>
   {{/jobs}}
   {{^hasJobs}}<tr><td colspan="7" class="text-muted text-center">아직 실행된 Job 이 없습니다</td></tr>{{/hasJobs}}
   </tbody>

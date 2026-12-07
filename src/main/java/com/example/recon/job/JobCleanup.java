@@ -20,6 +20,7 @@ public class JobCleanup {
                 + "(SELECT id FROM mismatch WHERE job_id = ?)", jobId);
         jdbc.update("DELETE FROM mismatch WHERE job_id = ?", jobId);
         jdbc.update("DELETE FROM job_ai_summary WHERE job_id = ?", jobId);
+        jdbc.update("DELETE FROM mismatch_group_label WHERE job_id = ?", jobId);
         jdbc.update("DELETE FROM reconciliation_job WHERE id = ?", jobId);
     }
 }
