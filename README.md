@@ -20,7 +20,7 @@ Recon 은 두 CSV 를 업로드하면 매칭 키(`merchant_uid = order_no`) 기�
 | 불일치 분류 | `MISSING_IN_A`, `MISSING_IN_B`, `DUPLICATE`, `VALUE_DIFF` (키 하나당 1건, 우선순위 규칙) |
 | Job 관리 | 실행 이력, **멱등성**(같은 요청 재사용 / force 재계산 / 동시 실행 방지), 서버 재시작 복구 |
 | 대용량 처리 | JDBC batch 적재, 해시 파티션 **청크 처리**(메모리 1/N), 인덱스 분석 |
-| 주기 대조 | `@Scheduled` (기본 꺼짐) |
+| 주기 대조 | `@Scheduled`, 최근 결제·주문 배치를 짝지어 대조 (기본 꺼짐, `recon.schedule.enabled`) |
 | 조회/관리 | 필터 + 페이징 API, 상태 변경(전이 규칙, 일괄 변경, 이력), 화면 |
 | 대시보드 | 유형별/상태별/일별 추이 (Chart.js) |
 | 권한 | ADMIN / USER, 화면은 세션 로그인, API 는 HTTP Basic |
@@ -59,30 +59,88 @@ CSV ─▶ [upload] 파싱·검증 ─▶ upload_batch + source_payment / source
 ## 5. 실행 방법
 
 ### 준비
-- JDK 21, Docker
+- JDK 21, Docker (Docker Desktop)
+- 화면에는 CSV 업로드·대조 실행 버튼이 없습니다. **데이터 넣기와 대조 실행은 API(curl)** 로 하고, 결과는 화면에서 봅니다.
 
+### 1) 설정 파일 만들기
 ```bash
-git clone https://github.com/DevDash-boot/Data-reconciliation-and-inconsistency-detection-system.git && cd Data-reconciliation-and-inconsistency-detection-system
-cp .env.example .env          # DB 비밀번호와 ADMIN_USERNAME / ADMIN_PASSWORD 를 바꾸세요
-docker compose up -d          # MySQL
-./gradlew bootRun             # http://localhost:8080  (ADMIN 계정은 .env 의 값으로 자동 생성)
+git clone https://github.com/DevDash-boot/Data-reconciliation-and-inconsistency-detection-system.git
+cd Data-reconciliation-and-inconsistency-detection-system
+cp .env.example .env          # Windows PowerShell: Copy-Item .env.example .env
+```
+`.env` 에서 최소한 아래 값을 채웁니다. 이 파일은 Git 에 올라가지 않습니다.
+
+| 키 | 설명 |
+|---|---|
+| `DB_PASSWORD` | MySQL `recon` 계정과 root 계정 비밀번호 (컨테이너를 **처음 만들 때** 이 값으로 초기화됨) |
+| `DB_PORT` | 호스트에서 접속할 MySQL 포트. PC 에 다른 MySQL 이 3306 을 쓰고 있으면 `3308` 처럼 바꿉니다 |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | 앱이 시작할 때 이 값으로 ADMIN 계정을 만듭니다 (둘 다 있을 때만) |
+| `server.port` | 앱 포트. 기본 `8085` |
+
+앱은 **실행 위치(작업 디렉터리)의 `.env`** 를 읽습니다(`spring.config.import`). 그래서 프로젝트 루트에서 실행해야 합니다.
+
+### 2) DB 와 앱 실행
+```bash
+docker compose up -d          # MySQL 8.0 (컨테이너 이름 recon-mysql)
+./gradlew bootRun             # http://localhost:8085
+```
+IntelliJ 에서는 `ReconApplication` 을 실행해도 됩니다. Run Configuration 의 **Working directory 가 프로젝트 루트**인지 확인하세요.
+
+### 3) 로그인
+브라우저에서 `http://localhost:8085` → `.env` 의 ADMIN 계정으로 로그인합니다.
+
+| 계정 | 만드는 방법 | 할 수 있는 일 |
+|---|---|---|
+| ADMIN | `.env` 의 `ADMIN_*` (자동 생성) | 업로드, 대조 실행, 상태 변경 + 조회 |
+| USER | 로그인 화면의 회원가입(`/signup`) | 조회만 (`GET /api/**`, 화면) |
+
+화면: `/dashboard`(통계·최근 Job), `/mismatches`(불일치 목록·상세·상태 변경), `/jobs/{id}/groups`(Job 별 OPEN 불일치 패턴 묶기·일괄 처리)
+
+### 4) 샘플 데이터로 대조해 보기
+샘플 생성 (정답 `expected.properties` 가 함께 만들어집니다):
+```bash
+./gradlew generateSample -Psize=10000 -PoutDir=data/10k
 ```
 
-### 샘플 데이터로 써보기
+**macOS / Linux / Git Bash**
 ```bash
-./gradlew generateSample -Psize=10000 -PoutDir=data/10k    # 정답(expected)이 함께 만들어진다
-
-curl -u admin:비밀번호 -F type=PAYMENT -F file=@data/10k/payments.csv localhost:8080/api/uploads
-curl -u admin:비밀번호 -F type=ORDER   -F file=@data/10k/orders.csv   localhost:8080/api/uploads
-curl -u admin:비밀번호 -X POST localhost:8080/api/jobs -H 'Content-Type: application/json' \
+AUTH='admin:비밀번호'          # .env 의 ADMIN_USERNAME:ADMIN_PASSWORD
+curl -u "$AUTH" -F type=PAYMENT -F file=@data/10k/payments.csv localhost:8085/api/uploads   # → batchId
+curl -u "$AUTH" -F type=ORDER   -F file=@data/10k/orders.csv   localhost:8085/api/uploads   # → batchId
+curl -u "$AUTH" -X POST localhost:8085/api/jobs -H 'Content-Type: application/json' \
      -d '{"paymentBatchId":1,"orderBatchId":2,"strategy":"EXACT"}'
 ```
-결과는 `data/10k/expected.properties` 와 같아야 합니다. 화면: `/dashboard`, `/mismatches`
-성능 측정용 표준 데이터셋(1만 / 10만 / 100만 건)은 명령어 하나로 만듭니다. 시드가 고정이라 언제 다시 만들어도 같은 데이터가 나오고, `data/` 는 Git 에 올리지 않습니다. 자세한 내용은 [docs/DATASETS.md](docs/DATASETS.md).
+
+**Windows PowerShell** — `curl` 은 `Invoke-WebRequest` 의 별칭이라 **반드시 `curl.exe`** 를 씁니다(Windows 10 이상 기본 포함). JSON 은 따옴표가 깨지기 쉬워 파일로 보냅니다.
+```powershell
+# 프로젝트 루트에서. .env 의 ADMIN 계정을 읽어 둔다 (창을 새로 열면 다시 실행)
+$envs = @{}; Get-Content .env | Where-Object { $_ -match '^\s*([^#=]+)=(.*)$' } | ForEach-Object { $envs[$Matches[1].Trim()] = $Matches[2].Trim() }; $auth = "$($envs['ADMIN_USERNAME']):$($envs['ADMIN_PASSWORD'])"
+
+curl.exe -u $auth -F type=PAYMENT -F file=@data/10k/payments.csv localhost:8085/api/uploads
+curl.exe -u $auth -F type=ORDER   -F file=@data/10k/orders.csv   localhost:8085/api/uploads
+
+# 응답의 batchId 로 바꿔서
+Set-Content job.json '{"paymentBatchId":1,"orderBatchId":2,"strategy":"EXACT"}' -Encoding ascii
+curl.exe -u $auth -X POST localhost:8085/api/jobs -H "Content-Type: application/json" --data-binary "@job.json"
+```
+
+- 업로드 응답의 `batchId` 를 Job 요청에 넣습니다. 업로드할 때마다 번호가 늘어납니다.
+- Job 응답: 새로 실행하면 **201**, 같은 요청(배치·전략이 같음)이 이미 성공했으면 기존 결과를 돌려주고 **200** 입니다. 다시 계산하려면 `"force":true` 를 넣습니다.
+- 다른 옵션: `"strategy":"AMOUNT_ONLY"`(금액만 비교), `"mode":"CHUNKED"`(해시 청크 처리, 결과는 IN_MEMORY 와 같음)
+- 결과 건수는 `data/10k/expected.properties` 와 같아야 합니다. 10k 기준: `MISSING_IN_A 200, MISSING_IN_B 200, DUPLICATE 100, VALUE_DIFF 300`
+
+성능 측정용 표준 데이터셋(1만 / 10만 / 100만 건)은 명령어 하나로 만듭니다. 시드가 고정이라 언제 다시 만들어도 같은 데이터가 나오고, `data/` 는 Git 에 올리지 않습니다. 생성 옵션은 [docs/DATASETS.md](docs/DATASETS.md).
 ```bash
 powershell -ExecutionPolicy Bypass -File scripts\gen-datasets.ps1   # Windows PowerShell
 bash scripts/gen-datasets.sh                                        # macOS / Linux / Git Bash
 ```
+
+### 5) AI 보조 기능 켜기 (선택)
+기본은 꺼져 있고, 꺼져 있어도 다른 기능은 그대로 동작합니다. 로컬 Ollama 로 무료로 쓸 수 있습니다.
+```bash
+ollama pull qwen2.5:7b        # https://ollama.com 설치 후 (약 4.7GB)
+```
+`.env` 에 `AI_ENABLED=true`, `AI_PROVIDER=ollama` 를 넣고 앱을 다시 시작합니다. Claude API 사용, 보내는 데이터 범위는 [AI 보조 기능](docs/wiki-pages/wiki-11-ai.md) 을 보세요.
 
 ### 테스트
 ```bash
@@ -90,7 +148,18 @@ bash scripts/gen-datasets.sh                                        # macOS / Li
 ```
 커버리지: `build/reports/jacoco/test/html/index.html`
 
-> **Windows 에서 한글이 깨질 때**: PowerShell 에서 `chcp 65001` 후 실행하세요. Gradle / bootRun / 테스트 JVM 은 `gradle.properties`, `build.gradle` 에서 UTF-8 로 고정되어 있습니다.
+### 문제 해결
+
+| 증상 | 원인과 해결 |
+|---|---|
+| 시작할 때 `Access denied for user 'recon'@'...'` → `Unable to determine Dialect` | `.env` 의 `DB_PASSWORD` 가 MySQL 볼륨을 처음 만들 때의 비밀번호와 다릅니다. MySQL 은 비밀번호를 **볼륨 생성 시 한 번만** 적용합니다. 예전 비밀번호로 되돌리거나, 데이터가 필요 없으면 `docker compose down -v` 후 `docker compose up -d` 로 볼륨을 다시 만듭니다 (**저장된 데이터가 모두 지워집니다**) |
+| `Communications link failure` | MySQL 컨테이너가 꺼져 있거나 아직 뜨는 중입니다. `docker ps` 로 `recon-mysql` 확인, 처음 만들 때는 10~20초 기다립니다. `.env` 의 `DB_PORT` 와 compose 포트가 같은지도 확인 |
+| `Port 8085 was already in use` | 앱이 이미 실행 중입니다(IDE 에서 띄운 것 등). 기존 프로세스를 끄거나 `server.port` 를 바꿉니다 |
+| ADMIN 로그인이 안 됨 | `.env` 의 `ADMIN_USERNAME`/`ADMIN_PASSWORD` 가 비어 있거나, 앱이 다른 작업 디렉터리에서 실행되어 `.env` 를 못 읽었습니다 |
+| API 가 `401` | 인증 정보가 없거나 틀렸습니다. PowerShell 이면 `$auth` 를 읽는 줄을 같은 창에서 먼저 실행했는지 확인 |
+| `Enter host password for user '-X'` | PowerShell 에서 `$auth` 가 비어 있어 `-u` 뒤의 `-X` 가 사용자 이름으로 읽힌 것입니다. `Ctrl+C` 후 `$auth` 를 다시 읽습니다 |
+| curl 이 `Invoke-WebRequest` 오류를 냄 | PowerShell 의 `curl` 별칭입니다. `curl.exe` 로 실행합니다 |
+| 한글이 깨짐 | PowerShell 에서 `chcp 65001` 후 실행하세요. Gradle / bootRun / 테스트 JVM 은 `gradle.properties`, `build.gradle` 에서 UTF-8 로 고정되어 있습니다 |
 
 ## 6. API
 
@@ -133,8 +202,6 @@ bash scripts/gen-datasets.sh                                        # macOS / Li
 | 100만 | CHUNKED (16) | - | - | - | - | 힙 -Xmx 제한 |
 
 JDBC batch 로 업로드 적재는 10만 건에서 80.9%(39.8초 → 7.6초), 100만 건에서 84.1%(442.7초 → 70.5초) 줄었고 합계는 각각 74.9%, 77.8% 줄었습니다. batch size 는 1000 과 5000 이 같고 500 은 약 10% 느려 기본값 1000 을 유지했습니다. `rewriteBatchedStatements=false` 면 업로드가 약 3배 느려집니다.
-
-상세 기록과 분석: [Wiki - 성능 측정 기록](../../wiki)
 
 상세 기록과 분석: [Wiki - 성능 측정 기록](../../wiki)
 
