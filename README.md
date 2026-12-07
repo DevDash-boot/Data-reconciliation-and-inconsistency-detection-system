@@ -109,6 +109,7 @@ bash scripts/gen-datasets.sh                                        # macOS / Li
 | GET | `/api/mismatches/{id}/ai-analysis` | USER | 저장된 AI 분석 (없으면 204) |
 | POST | `/api/jobs/{id}/ai-summary` | ADMIN | AI Job 요약 (`refresh`). 직전 성공 Job 과 비교. 성공한 Job 만 |
 | GET | `/api/jobs/{id}/ai-summary` | USER | 저장된 AI Job 요약 (없으면 204) |
+| GET | `/api/mismatches/ai-search?q=` | USER | 문장을 불일치 필터 값으로 변환 (검색은 하지 않음, 버린 조건은 `warnings`) |
 
 ## 7. 성능
 

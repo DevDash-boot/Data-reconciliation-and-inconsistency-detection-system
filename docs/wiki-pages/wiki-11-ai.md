@@ -90,7 +90,9 @@ AI 기능을 켜면 위 표의 "AI 가 보는 데이터" 가 Anthropic API 로 �
 
 - 문장 → `MismatchSearchCriteria`(jobId, type, status, keyword, from, to). SQL 은 만들지 않는다
 - 오늘 날짜를 함께 넘겨 "지난주" 같은 상대 날짜를 계산하게 한다
-- 서버가 다시 검증: 없는 enum 값은 버리고, from > to 면 거부. 버린 조건은 경고로 보여 준다
+- 서버가 다시 검증: 없는 enum 값·숫자가 아닌 Job 번호·형식이 틀린 날짜는 버리고, from > to 면 기간 조건을 통째로 뺀다. 버린 조건과 필터로 표현 못 한 요청(금액 범위 등)은 `warnings` 로 보여 준다
+- API: `GET /api/mismatches/ai-search?q=` (조회라서 USER 도 사용). 문장은 200자까지
+- AI 응답의 모든 필드는 문자열이고 "조건 없음" 은 빈 문자열이다 (스키마에서 null 대신)
 - 화면은 변환된 필터를 폼에 채워 보여 주고, 사용자가 고친 뒤 검색한다
 
 ### (4) 원인 패턴 묶기 (#70)
