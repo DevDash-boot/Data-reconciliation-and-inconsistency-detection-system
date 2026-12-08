@@ -112,10 +112,24 @@ AI 기능을 켜면 위 표의 "AI 가 보는 데이터" 가 Anthropic API 로 �
 
 ### (5) CSV 컬럼 매핑 제안 (#71)
 
-- 헤더가 표준과 정확히 같으면 AI 를 부르지 않는다 (기존 동작 그대로)
-- 다르면 헤더와 앞 최대 3행을 보내 `표준 컬럼 → 파일 컬럼` 매핑을 제안받는다
-- 사용자가 확인한 매핑으로 헤더를 바꾼 뒤, 기존 파서·행 검증을 그대로 거친다
-- 필수 컬럼이 빠진 매핑, 한 파일 컬럼을 두 번 쓰는 매핑은 거부
+- 헤더가 표준과 정확히 같으면 AI 를 부르지 않는다 (기존 동작 그대로, AI 가 꺼져 있어도 된다)
+- 다르면 헤더와 앞 최대 3행(값은 40자까지)을 보내 `표준 컬럼 → 파일 컬럼` 매핑을 제안받는다
+- 서버가 제안을 다시 검증: 파일에 없는 컬럼, 두 번 쓴 파일 컬럼, 모르는 표준 컬럼은 버리고 `warnings` 로 알린다. 대응을 못 찾은 표준 컬럼은 `missing`
+- 제안 API 는 적재하지 않는다. 사용자가 확인한 매핑을 업로드 요청의 `mapping` 으로 보내야 적용된다
+- 매핑은 헤더 이름과 순서만 바꾼다. 값은 기존 행 검증을 그대로 거치므로 **값 형식(금액, 날짜, 상태)은 표준과 같아야 한다**
+- 필수 컬럼이 빠진 매핑, 한 파일 컬럼을 두 번 쓰는 매핑, 파일에 없는 컬럼·같은 이름이 여러 개인 컬럼을 가리키는 매핑은 파일 전체를 400 으로 거부
+- 화면은 없다 (API 만)
+- API
+  - `POST /api/uploads/mapping-suggestion` (ADMIN, multipart `type`, `file`) → `CsvMappingSuggestion`
+    (`standard`, `aiUsed`, `mapping`, `missing`, `warnings`, `fileHeader`, `standardHeader`)
+  - `POST /api/uploads` 에 `mapping` (JSON, 선택)
+
+```bash
+# 1) 제안 받기
+curl -u admin:비밀번호 -F type=PAYMENT -F file=@pg.csv localhost:8080/api/uploads/mapping-suggestion
+# 2) 확인한 매핑으로 업로드
+curl -u admin:비밀번호 -F type=PAYMENT -F file=@pg.csv   -F 'mapping={"payment_id":"거래ID","merchant_uid":"주문번호","amount":"금액","status":"상태","paid_at":"결제일시"}'   localhost:8080/api/uploads
+```
 
 ## 4. 테스트
 
