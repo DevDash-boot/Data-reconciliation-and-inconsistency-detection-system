@@ -32,6 +32,11 @@
 - 
 
 ## 다음 단계 아이디어
+- **실무 적용 로드맵(M6) 설계 완료** → [design-production-roadmap.md](../design-production-roadmap.md)
+  - 도메인 예외: 대조 기간, 날짜 경계 유예·보류 표시, 취소·부분취소 순액(NET) 대조, 불일치 연속 추적·자동 해소
+  - 자동화: 업로드 중복 방지, PortOne API·내부 주문 수집, 기간 기반 정기 대조
+  - 알림: Slack·메일 (Job 실패, 불일치 급증, 금액 차이)
 - 퍼지 매칭, Excel 입력, 비동기 Job + 진행률
 - Testcontainers 로 MySQL 전용 경로 검증
 - 청크 쿼리 개선: 키 해시 컬럼 저장 후 범위 조회
+- 마이그레이션 도구(Flyway) 도입: M6 에서 컬럼이 많이 늘어나므로 운영 적용 전에 필요

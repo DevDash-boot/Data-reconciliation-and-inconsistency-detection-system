@@ -112,8 +112,10 @@ com.example.recon
 
 ## 7. 실행 방법
 
+> 최신 실행 방법(Windows PowerShell 명령, 샘플 대조, 문제 해결)은 [루트 README 의 5. 실행 방법](../README.md#5-실행-방법) 에 있습니다. 아래는 요약입니다.
+
 ### 사전 준비
-- JDK 17+
+- JDK 21
 - Docker / Docker Compose
 
 ### 실행
@@ -122,25 +124,26 @@ com.example.recon
 git clone https://github.com/DevDash-boot/Data-reconciliation-and-inconsistency-detection-system.git
 cd Data-reconciliation-and-inconsistency-detection-system
 
-# 2. 환경변수 설정
+# 2. 환경변수 설정 (DB_PASSWORD, ADMIN_USERNAME / ADMIN_PASSWORD 를 채운다)
 cp .env.example .env
 
 # 3. DB 실행
 docker compose up -d
 
-# 4. 애플리케이션 실행
+# 4. 애플리케이션 실행 → http://localhost:8085 (ADMIN 계정으로 로그인)
 ./gradlew bootRun
 ```
 
 ### 샘플 데이터 생성
 ```bash
-# 예: 10만 건, 누락 2%, 중복 1%, 값 불일치 3%
-./gradlew bootRun --args="--generator.size=100000 --generator.missing=0.02 --generator.duplicate=0.01 --generator.diff=0.03"
+# 예: 10만 건 (기본 비율: 누락 A·B 각 2%, 중복 1%, 값 불일치 3%, 범위 밖 2%). 정답 expected.properties 가 함께 생성된다
+./gradlew generateSample -Psize=100000 -PoutDir=data/100k
 ```
+옵션은 [DATASETS.md](DATASETS.md). 업로드·대조 실행은 API 로 한다 (루트 README 참고).
 
 ### 테스트
 ```bash
-./gradlew test
+./gradlew test    # H2 사용, Docker 불필요
 ```
 
 불일치 약 14만 건 규모에서 목록 API 응답은 0.3초 이내 (Wiki - 성능 측정 기록 참고).
@@ -156,7 +159,7 @@ docker compose up -d
 | PATCH | `/api/mismatches/{id}/status` | 상태 변경 |
 | GET | `/api/dashboard/summary` | 통계 |
 
-<!-- 구현하면서 실제 경로로 수정하세요 -->
+전체 API 목록(권한 포함)은 [루트 README 의 6. API](../README.md#6-api) 를 본다.
 
 ## 9. 프로젝트 관리
 
@@ -174,6 +177,8 @@ docker compose up -d
 | M2 | 3~4주 | 핵심 대조 로직 (엔진, Strategy, 유형 분류, Job) |
 | M3 | 5~6주 | 성능·안정성 (batch, 청크, 인덱스, 멱등성, 스케줄) |
 | M4 | 7~8주 | 운영 기능·마무리 (관리 화면, 대시보드, 권한, 문서) |
+| M5 | - | AI 보조 기능 (원인 분석, Job 요약, 자연어 검색, 패턴 묶기, 컬럼 매핑, Ollama) — #67~#72 |
+| M6 | 설계 완료 | 실무 적용: 대조 기간·날짜 경계·순액 대조·자동 해소 → 수집·정기 대조 → 알림 ([설계](design-production-roadmap.md)) |
 
 ## 11. 회고
 
