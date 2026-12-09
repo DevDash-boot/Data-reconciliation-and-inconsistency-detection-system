@@ -33,6 +33,10 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     runtimeOnly 'com.mysql:mysql-connector-j'
 
+    // 스키마 마이그레이션 (#76). Boot 4 는 starter 가 있어야 자동 설정된다
+    implementation 'org.springframework.boot:spring-boot-starter-flyway'
+    runtimeOnly 'org.flywaydb:flyway-mysql'
+
     // Claude API 공식 Java SDK (AI 보조 기능, #67)
     implementation 'com.anthropic:anthropic-java:3.3.0'
 
