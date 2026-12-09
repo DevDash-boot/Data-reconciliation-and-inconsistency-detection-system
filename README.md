@@ -86,6 +86,11 @@ docker compose up -d          # MySQL 8.0 (컨테이너 이름 recon-mysql)
 ```
 IntelliJ 에서는 `ReconApplication` 을 실행해도 됩니다. Run Configuration 의 **Working directory 가 프로젝트 루트**인지 확인하세요.
 
+스키마는 앱이 시작할 때 Flyway 가 만듭니다(`src/main/resources/db/migration`). Hibernate 는 `ddl-auto: validate` 로 확인만 합니다.
+- 빈 DB: `V1__baseline.sql` 부터 순서대로 적용합니다.
+- 예전 `ddl-auto: update` 로 만든 DB: 처음 실행할 때 버전 1 로 기록만 하고(`baseline-on-migrate`) 데이터는 그대로 둡니다.
+- 스키마를 바꿀 때는 적용된 파일을 고치지 말고 `V2__설명.sql` 처럼 새 파일을 추가합니다.
+
 ### 3) 로그인
 브라우저에서 `http://localhost:8085` → `.env` 의 ADMIN 계정으로 로그인합니다.
 
@@ -153,6 +158,8 @@ ollama pull qwen2.5:7b        # https://ollama.com 설치 후 (약 4.7GB)
 | 증상 | 원인과 해결 |
 |---|---|
 | 시작할 때 `Access denied for user 'recon'@'...'` → `Unable to determine Dialect` | `.env` 의 `DB_PASSWORD` 가 MySQL 볼륨을 처음 만들 때의 비밀번호와 다릅니다. MySQL 은 비밀번호를 **볼륨 생성 시 한 번만** 적용합니다. 예전 비밀번호로 되돌리거나, 데이터가 필요 없으면 `docker compose down -v` 후 `docker compose up -d` 로 볼륨을 다시 만듭니다 (**저장된 데이터가 모두 지워집니다**) |
+| 시작할 때 `Schema validation: missing table` / `missing column` | DB 스키마가 엔티티와 다릅니다. 아주 예전 버전으로 만든 DB 라면 일부 테이블이 없는 상태로 baseline 된 것일 수 있습니다. 데이터가 필요 없으면 `docker compose down -v` 후 다시 올립니다 (**저장된 데이터가 모두 지워집니다**). 필요하면 백업 후 `V1__baseline.sql` 에서 빠진 부분만 직접 적용합니다 |
+| 시작할 때 `Migration checksum mismatch` | 이미 적용한 `V*.sql` 파일이 수정되었습니다. 파일을 원래대로 되돌리고 변경은 새 버전 파일로 추가합니다 |
 | `Communications link failure` | MySQL 컨테이너가 꺼져 있거나 아직 뜨는 중입니다. `docker ps` 로 `recon-mysql` 확인, 처음 만들 때는 10~20초 기다립니다. `.env` 의 `DB_PORT` 와 compose 포트가 같은지도 확인 |
 | `Port 8085 was already in use` | 앱이 이미 실행 중입니다(IDE 에서 띄운 것 등). 기존 프로세스를 끄거나 `server.port` 를 바꿉니다 |
 | ADMIN 로그인이 안 됨 | `.env` 의 `ADMIN_USERNAME`/`ADMIN_PASSWORD` 가 비어 있거나, 앱이 다른 작업 디렉터리에서 실행되어 `.env` 를 못 읽었습니다 |
@@ -226,7 +233,6 @@ JDBC batch 로 업로드 적재는 10만 건에서 80.9%(39.8초 → 7.6초), 10
 - 자정 전후 시차 보정 없음 (날짜 비교를 하지 않음) → M6 P1·P2(대조 기간 + 유예)에서 설계
 - Job 은 동기 실행 (요청 스레드에서 끝날 때까지 대기) → 비동기 + 진행률 (M6 이후, 정기 실행이 기본이 되면 우선순위 낮음)
 - `force` 재실행이 기존 Job 의 처리 이력까지 삭제 → M6 P9(삭제 대신 대체)에서 설계
-- 스키마를 `ddl-auto: update` 로 관리 → M6 P0(Flyway)에서 설계
 - 청크 쿼리가 청크마다 batch 범위를 다시 훑음 → 키 해시 컬럼 저장 후 범위 조회로 개선 가능
 - 테스트 DB 는 H2 → MySQL 전용 경로(CHUNKED)는 Testcontainers 로 검증 필요
 
