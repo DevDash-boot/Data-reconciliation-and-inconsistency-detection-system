@@ -10,7 +10,7 @@ CSV ─▶ upload ─▶ │ ReconciliationEngine(MatchingStrategy) ─▶ misma
    ▲             └──────────────────────────┬────────────────────────┘
    │                                        │ 읽기만
    │ (5) 컬럼 매핑 제안           ┌─────────▼──────────┐
-   │                              │  AI 보조 (ai 패키지) │ ── Claude API
+   │                              │  AI 보조 (ai 패키지) │ ── Ollama(로컬) 또는 Claude API
    └──────────────────────────────│  (1) 원인 분석       │
                                   │  (2) Job 요약        │
                                   │  (3) 자연어 검색     │
@@ -33,29 +33,52 @@ CSV ─▶ upload ─▶ │ ReconciliationEngine(MatchingStrategy) ─▶ misma
 | 클래스 | 역할 |
 |---|---|
 | `AiClient` | 인터페이스. `ask(system, user, 응답 타입)` → 응답 record. 기능 코드는 이것만 안다 |
+| `OllamaAiClient` | 로컬 모델(Ollama `/api/chat`). 응답 record 에서 만든 JSON 스키마를 `format` 으로 넘기고, 응답을 엄격하게 읽는다 (기본) |
+| `JsonSchemas` | 응답 record → JSON 스키마 (Ollama 용) |
 | `ClaudeAiClient` | 공식 Java SDK(`com.anthropic:anthropic-java`) 구현. structured outputs 로 응답을 record 로 받는다 |
 | `DisabledAiClient` | 꺼져 있을 때. `ask` 를 부르면 `AiUnavailableException` |
 | `AiConfig` | 설정을 보고 둘 중 하나를 빈으로 만든다 |
 
-- 모델: `claude-opus-5-5` (`recon.ai.model` 로 변경 가능)
-- 거절(refusal) 대비: 서버 측 fallback(`fallbacks: "default"`)을 켠다. 그래도 거절되면 `AiCallException`
+- 제공자: `recon.ai.provider` = `ollama`(기본, 무료) 또는 `claude` ([ADR-010](wiki-8-adr.md))
+- Ollama 모델: `qwen2.5:7b` (`OLLAMA_MODEL` 로 변경). 응답 형식이 자주 틀리면 더 큰 모델(예: `qwen2.5:14b`)을 쓴다
+- Ollama 응답에서 필드가 빠지거나 null 이거나 enum 값이 틀리면 `AiCallException` (Claude 는 스키마를 서버가 보장)
+- Claude 모델: `claude-opus-5-5` (`recon.ai.claude.model`). 거절(refusal) 대비로 서버 측 fallback(`fallbacks: "default"`)을 켠다. 그래도 거절되면 `AiCallException`
 - 오류 응답: 꺼져 있으면 **503 `AI_DISABLED`**, 호출 실패·거절·응답 잘림은 **502 `AI_ERROR`**
 - DB 트랜잭션 안에서 AI 를 부르지 않는다. (호출이 수 초 걸려도 커넥션을 붙잡지 않도록)
 
 ### 설정
 
+무료(로컬, 기본):
+
+```bash
+# 1) https://ollama.com 에서 Ollama 설치 (설치하면 서버가 11434 포트로 뜬다)
+# 2) 모델 받기 (약 4.7GB)
+ollama pull qwen2.5:7b
+```
+
 ```properties
 # .env
 AI_ENABLED=true
+AI_PROVIDER=ollama
+# OLLAMA_BASE_URL=http://localhost:11434
+# OLLAMA_MODEL=qwen2.5:7b
+```
+
+유료(Claude):
+
+```properties
+AI_ENABLED=true
+AI_PROVIDER=claude
 ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-둘 중 하나라도 없으면 꺼진다. 꺼져 있으면 AI 버튼·입력창이 보이지 않고 나머지 기능은 그대로다.
+`AI_ENABLED` 가 false 이거나, claude 인데 키가 없으면 꺼진다. 꺼져 있으면 AI 버튼·입력창이 보이지 않고 나머지 기능은 그대로다.
+Ollama 를 켜 두었는데 서버가 떠 있지 않으면 버튼은 보이고, 누르면 502 (`ollama serve` 확인 안내)가 난다.
 
 ### 보내는 데이터
 
-AI 기능을 켜면 위 표의 "AI 가 보는 데이터" 가 Anthropic API 로 전송된다. 매칭 키(주문번호), 금액, 상태가 포함될 수 있다.
-실제 운영 데이터에 켜기 전에 데이터 반출 정책을 확인한다.
+- `ollama`: 위 표의 "AI 가 보는 데이터" 가 `OLLAMA_BASE_URL` 의 Ollama 서버로만 간다. 기본값(localhost)이면 PC 밖으로 나가지 않는다.
+- `claude`: 같은 데이터가 Anthropic API 로 전송된다. 매칭 키(주문번호), 금액, 상태가 포함될 수 있다. 실제 운영 데이터에 켜기 전에 데이터 반출 정책을 확인한다.
 
 ## 3. 기능별 설계
 
@@ -136,5 +159,6 @@ curl -u admin:비밀번호 -F type=PAYMENT -F file=@pg.csv   -F 'mapping={"payme
 | 대상 | 방법 |
 |---|---|
 | 기능 로직 | `AiClient` 를 Mockito 로 바꾸고 H2 로 실행. 네트워크 없음 |
+| Ollama 클라이언트 | 테스트 안에서 띄운 가짜 Ollama HTTP 서버로 요청 모양·응답 처리·오류를 확인 (`OllamaAiClientTests`) |
 | 꺼짐 상태 | 기본 설정(꺼짐)으로 기존 테스트가 전부 통과하는지 |
-| 실제 호출 | 자동 테스트에 넣지 않는다. 키를 넣고 화면에서 수동 확인 |
+| 실제 호출 | 자동 테스트에 넣지 않는다. Ollama 를 띄우거나 키를 넣고 화면에서 수동 확인 |

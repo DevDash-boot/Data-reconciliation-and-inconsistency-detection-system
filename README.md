@@ -24,7 +24,7 @@ Recon 은 두 CSV 를 업로드하면 매칭 키(`merchant_uid = order_no`) 기�
 | 조회/관리 | 필터 + 페이징 API, 상태 변경(전이 규칙, 일괄 변경, 이력), 화면 |
 | 대시보드 | 유형별/상태별/일별 추이 (Chart.js) |
 | 권한 | ADMIN / USER, 화면은 세션 로그인, API 는 HTTP Basic |
-| AI 보조 (선택) | 불일치 원인 분석 등. 판정에는 쓰지 않고 제안만 한다 ([ADR-009](docs/wiki-pages/wiki-8-adr.md), [AI 보조 기능](docs/wiki-pages/wiki-11-ai.md)). 기본 꺼짐 |
+| AI 보조 (선택) | 불일치 원인 분석 등. 판정에는 쓰지 않고 제안만 한다 ([ADR-009](docs/wiki-pages/wiki-8-adr.md), [AI 보조 기능](docs/wiki-pages/wiki-11-ai.md)). 기본 꺼짐. 로컬 Ollama 로 무료 사용(기본) 또는 Claude API |
 
 ### 불일치 유형
 | 유형 | 의미 |
