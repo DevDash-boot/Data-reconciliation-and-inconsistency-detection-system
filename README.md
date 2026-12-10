@@ -168,6 +168,9 @@ ollama pull qwen2.5:7b        # https://ollama.com 설치 후 (약 4.7GB)
 | curl 이 `Invoke-WebRequest` 오류를 냄 | PowerShell 의 `curl` 별칭입니다. `curl.exe` 로 실행합니다 |
 | 한글이 깨짐 | PowerShell 에서 `chcp 65001` 후 실행하세요. Gradle / bootRun / 테스트 JVM 은 `gradle.properties`, `build.gradle` 에서 UTF-8 로 고정되어 있습니다 |
 
+### 부분취소·환불 대조 (`NET`)
+결제 CSV 에 `cancel_amount`, 주문 CSV 에 `refund_amount` 컬럼을 **선택으로** 붙일 수 있습니다(필수 컬럼 뒤, 없거나 비면 0). `strategy=NET` 은 `amount - cancel_amount` 와 `total_amount - refund_amount` 를 비교하고, 결제 상태 `partial_cancelled` 는 `PAID` 로 봅니다. `EXACT` 는 원 금액을 비교합니다.
+
 ## 6. API
 
 | Method | URL | 권한 | 설명 |

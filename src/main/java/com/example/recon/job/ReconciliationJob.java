@@ -49,7 +49,7 @@ public class ReconciliationJob {
     @JoinColumn(name = "order_batch_id", nullable = false)
     private UploadBatch orderBatch;
 
-    /** 사용한 MatchingStrategy 이름 (EXACT, AMOUNT_ONLY) */
+    /** 사용한 MatchingStrategy 이름 (EXACT, AMOUNT_ONLY, NET) */
     @Column(nullable = false, length = 50)
     private String strategy;
 

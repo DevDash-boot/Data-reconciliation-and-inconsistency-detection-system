@@ -52,9 +52,14 @@ public class SourceOrder {
     @Column(name = "row_no", nullable = false)
     private int rowNo;
 
+    /** 누적 환불 금액 (#78) */
+    @Column(name = "refund_amount", nullable = false)
+    private long refundAmount;
+
     @Builder
     public SourceOrder(UploadBatch batch, String orderNo, long totalAmount,
-                       String status, LocalDateTime orderedAt, int rowNo) {
+                       String status, LocalDateTime orderedAt, int rowNo, long refundAmount) {
+        this.refundAmount = refundAmount;
         this.batch = batch;
         this.orderNo = orderNo;
         this.totalAmount = totalAmount;

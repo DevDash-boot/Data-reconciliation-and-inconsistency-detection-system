@@ -11,7 +11,7 @@ import java.sql.SQLException;
 import java.util.List;
 
 /**
- * 대조에 필요한 네 컬럼(키, 금액, 상태, 거래 시각)만 JDBC 로 읽는다.
+ * 대조에 필요한 컬럼(키, 금액, 상태, 취소·환불액, 거래 시각)만 JDBC 로 읽는다.
  * JPA 엔티티로 읽는 것보다 객체 생성이 훨씬 적다.
  */
 @Component
@@ -19,9 +19,9 @@ import java.util.List;
 public class RowLoader {
 
     private static final String PAYMENTS =
-            "SELECT merchant_uid, amount, status, paid_at FROM source_payment WHERE batch_id = ?";
+            "SELECT merchant_uid, amount, status, cancel_amount, paid_at FROM source_payment WHERE batch_id = ?";
     private static final String ORDERS =
-            "SELECT order_no, total_amount, status, ordered_at FROM source_order WHERE batch_id = ?";
+            "SELECT order_no, total_amount, status, refund_amount, ordered_at FROM source_order WHERE batch_id = ?";
 
     private final JdbcTemplate jdbc;
 
@@ -47,7 +47,7 @@ public class RowLoader {
     }
 
     private static Row row(ResultSet rs, int rowNum) throws SQLException {
-        return new Row(rs.getString(1), rs.getLong(2), rs.getString(3), rs.getTimestamp(4).toLocalDateTime());
+        return new Row(rs.getString(1), rs.getLong(2), rs.getString(3), rs.getLong(4), rs.getTimestamp(5).toLocalDateTime());
     }
 
     /** CRC32() 함수를 쓸 수 있는 DB(MySQL, MariaDB)인지. 테스트용 H2 는 지원하지 않는다. */
