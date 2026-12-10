@@ -59,9 +59,14 @@ public class SourcePayment {
     @Column(name = "row_no", nullable = false)
     private int rowNo;
 
+    /** 누적 취소 금액 (#78) */
+    @Column(name = "cancel_amount", nullable = false)
+    private long cancelAmount;
+
     @Builder
     public SourcePayment(UploadBatch batch, String paymentId, String merchantUid,
-                         long amount, String status, LocalDateTime paidAt, int rowNo) {
+                         long amount, String status, LocalDateTime paidAt, int rowNo, long cancelAmount) {
+        this.cancelAmount = cancelAmount;
         this.batch = batch;
         this.paymentId = paymentId;
         this.merchantUid = merchantUid;

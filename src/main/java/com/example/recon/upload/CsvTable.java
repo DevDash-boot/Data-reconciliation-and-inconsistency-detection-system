@@ -37,6 +37,15 @@ public final class CsvTable {
     /** mapping 이 null 이면 헤더가 표준과 정확히 같아야 한다 (기존 동작). */
     public static <T> ParseResult<T> parse(Reader reader, List<String> expectedHeader, Map<String, String> mapping,
                                            RowMapper<T> mapper) {
+        return parse(reader, expectedHeader, List.of(), mapping, mapper);
+    }
+
+    /**
+     * optional 컬럼은 없어도 된다 (#78). 표준 헤더라면 필수 컬럼 뒤에 붙인다.
+     * mapper 에는 항상 expectedHeader + optional 순서로 넘기고, 파일에 없는 선택 컬럼은 빈 문자열이다.
+     */
+    public static <T> ParseResult<T> parse(Reader reader, List<String> expectedHeader, List<String> optional,
+                                           Map<String, String> mapping, RowMapper<T> mapper) {
         BufferedReader br = (reader instanceof BufferedReader b) ? b : new BufferedReader(reader, 1 << 16);
         try {
             String line = br.readLine();
@@ -54,12 +63,14 @@ public final class CsvTable {
             }
             int[] idx;
             if (mapping == null) {
-                if (!header.equals(expectedHeader)) {
-                    throw new InvalidCsvException("헤더가 올바르지 않습니다. 기대: " + expectedHeader + " / 실제: " + header);
+                if (!isStandard(header, expectedHeader, optional)) {
+                    throw new InvalidCsvException("헤더가 올바르지 않습니다. 기대: " + expectedHeader
+                            + (optional.isEmpty() ? "" : " (선택: " + optional + ")") + " / 실제: " + header);
                 }
-                idx = IntStream.range(0, expectedHeader.size()).toArray();
+                idx = IntStream.range(0, expectedHeader.size() + optional.size())
+                        .map(i -> i < header.size() ? i : -1).toArray();
             } else {
-                idx = ColumnMapping.resolve(expectedHeader, header, mapping);
+                idx = ColumnMapping.resolve(expectedHeader, optional, header, mapping);
             }
 
             List<T> valid = new ArrayList<>();
@@ -80,7 +91,7 @@ public final class CsvTable {
                     }
                     List<String> picked = new ArrayList<>(idx.length);
                     for (int i : idx) {
-                        picked.add(cols.get(i).trim());
+                        picked.add(i < 0 ? "" : cols.get(i).trim());
                     }
                     valid.add(mapper.map(lineNo, picked));
                 } catch (IllegalArgumentException | DateTimeException e) {
@@ -93,7 +104,27 @@ public final class CsvTable {
         }
     }
 
+    /** 필수 컬럼 그대로이거나, 그 뒤에 선택 컬럼을 앞에서부터 붙인 헤더 */
+    static boolean isStandard(List<String> header, List<String> required, List<String> optional) {
+        List<String> all = new ArrayList<>(required);
+        all.addAll(optional);
+        return header.size() >= required.size() && header.size() <= all.size()
+                && header.equals(all.subList(0, header.size()));
+    }
+
     // ---- 값 변환 도우미 ----
+
+    /** 비어 있으면 0. 원 금액(max)보다 클 수 없다. */
+    public static long parseDeduction(String value, String field, long max) {
+        if (value == null || value.isBlank()) {
+            return 0;
+        }
+        long n = parseAmount(value, field);
+        if (n > max) {
+            throw new IllegalArgumentException(field + " 는 원 금액(" + max + ")보다 클 수 없습니다: " + value);
+        }
+        return n;
+    }
 
     public static String required(String value, String field) {
         if (value == null || value.isBlank()) {

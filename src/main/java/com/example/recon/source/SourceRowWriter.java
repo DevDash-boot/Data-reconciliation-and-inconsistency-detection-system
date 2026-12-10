@@ -20,11 +20,11 @@ import java.util.List;
 public class SourceRowWriter {
 
     private static final String PAYMENT_SQL =
-            "INSERT INTO source_payment (batch_id, payment_id, merchant_uid, amount, status, paid_at, row_no) "
-                    + "VALUES (?, ?, ?, ?, ?, ?, ?)";
+            "INSERT INTO source_payment (batch_id, payment_id, merchant_uid, amount, status, paid_at, row_no, cancel_amount) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
     private static final String ORDER_SQL =
-            "INSERT INTO source_order (batch_id, order_no, total_amount, status, ordered_at, row_no) "
-                    + "VALUES (?, ?, ?, ?, ?, ?)";
+            "INSERT INTO source_order (batch_id, order_no, total_amount, status, ordered_at, row_no, refund_amount) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?)";
 
     private final JdbcTemplate jdbc;
     private final int batchSize;
@@ -43,6 +43,7 @@ public class SourceRowWriter {
             ps.setString(5, p.status());
             ps.setTimestamp(6, Timestamp.valueOf(p.paidAt()));
             ps.setInt(7, p.rowNo());
+            ps.setLong(8, p.cancelAmount());
         });
     }
 
@@ -54,6 +55,7 @@ public class SourceRowWriter {
             ps.setString(4, o.status());
             ps.setTimestamp(5, Timestamp.valueOf(o.orderedAt()));
             ps.setInt(6, o.rowNo());
+            ps.setLong(7, o.refundAmount());
         });
     }
 }

@@ -20,6 +20,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /** 대조 1회 실행 단위. 입력(두 배치), 전략, 결과 요약을 이력으로 남긴다. */
@@ -48,11 +49,11 @@ public class ReconciliationJob {
     @JoinColumn(name = "order_batch_id", nullable = false)
     private UploadBatch orderBatch;
 
-    /** 사용한 MatchingStrategy 이름 (EXACT, AMOUNT_ONLY) */
+    /** 사용한 MatchingStrategy 이름 (EXACT, AMOUNT_ONLY, NET) */
     @Column(nullable = false, length = 50)
     private String strategy;
 
-    /** "동일 Job" 판별용 키: paymentBatchId:orderBatchId:strategy */
+    /** "동일 Job" 판별용 키: paymentBatchId:orderBatchId:strategy[:from~to] */
     @Column(name = "job_key", length = 100)
     private String jobKey;
 
@@ -97,6 +98,19 @@ public class ReconciliationJob {
     @Column(name = "value_diff_count", nullable = false)
     private int valueDiffCount;
 
+    /** 대조 기간 (#77). 지정하지 않으면 둘 다 null */
+    @Column(name = "period_from")
+    private LocalDate periodFrom;
+
+    @Column(name = "period_to")
+    private LocalDate periodTo;
+
+    @Column(name = "out_of_period_a", nullable = false)
+    private int outOfPeriodA;
+
+    @Column(name = "out_of_period_b", nullable = false)
+    private int outOfPeriodB;
+
     @Column(name = "error_message", length = 1000)
     private String errorMessage;
 
@@ -106,7 +120,10 @@ public class ReconciliationJob {
 
     @Builder
     public ReconciliationJob(UploadBatch paymentBatch, UploadBatch orderBatch,
-                             String strategy, String jobKey) {
+                             String strategy, String jobKey,
+                             LocalDate periodFrom, LocalDate periodTo) {
+        this.periodFrom = periodFrom;
+        this.periodTo = periodTo;
         this.paymentBatch = paymentBatch;
         this.orderBatch = orderBatch;
         this.strategy = strategy;
@@ -129,6 +146,8 @@ public class ReconciliationJob {
         this.missingInBCount = s.missingInB();
         this.duplicateCount = s.duplicate();
         this.valueDiffCount = s.valueDiff();
+        this.outOfPeriodA = s.outOfPeriodA();
+        this.outOfPeriodB = s.outOfPeriodB();
         this.status = JobStatus.SUCCESS;
         this.finishedAt = LocalDateTime.now();
         this.errorMessage = null;

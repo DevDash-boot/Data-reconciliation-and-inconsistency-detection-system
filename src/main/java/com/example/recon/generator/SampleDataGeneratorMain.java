@@ -8,6 +8,7 @@ import java.util.Map;
  * 실행 예)
  *   ./gradlew generateSample -Psize=100000 -PoutDir=data/100k
  *   java ... SampleDataGeneratorMain --size=100000 --missingA=0.02 --outDir=data/100k
+ *   ./gradlew generateSample -PpartialCancelRate=0.05   (NET 정답 expected-net.properties 도 생성, #78)
  */
 public final class SampleDataGeneratorMain {
 
@@ -31,7 +32,8 @@ public final class SampleDataGeneratorMain {
                 Double.parseDouble(opts.getOrDefault("valueDiff", String.valueOf(d.valueDiff()))),
                 Double.parseDouble(opts.getOrDefault("excluded", String.valueOf(d.excluded()))),
                 Long.parseLong(opts.getOrDefault("seed", String.valueOf(d.seed()))),
-                Path.of(opts.getOrDefault("outDir", "data/sample")));
+                Path.of(opts.getOrDefault("outDir", "data/sample")),
+                Double.parseDouble(opts.getOrDefault("partial-cancel-rate", "0")));
 
         SampleDataGenerator.Expected e = SampleDataGenerator.generate(cfg);
         System.out.println("생성 완료: " + cfg.outDir().toAbsolutePath());
