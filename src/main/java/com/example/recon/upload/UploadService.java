@@ -3,63 +3,118 @@ package com.example.recon.upload;
 import com.example.recon.common.exception.BadRequestException;
 import com.example.recon.source.SourceRowWriter;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
+import java.security.DigestInputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.function.BiConsumer;
 
 /**
  * CSV 를 파싱해 원천 테이블에 저장한다.
  * v13: JPA saveAll 대신 JDBC batch(SourceRowWriter)로 저장한다.
+ *
+ * 중복 방지 (#79): 같은 유형에서 "파일 바이트 + 매핑" 의 해시가 같으면 적재하지 않고 기존 배치를 돌려준다.
+ * 최종 방어는 DB 의 UNIQUE(type, content_hash) 다. force=true 면 해시 없이(NULL) 적재한다.
  */
 @Service
 @RequiredArgsConstructor
 public class UploadService {
 
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
     private final UploadBatchRepository batchRepository;
     private final SourceRowWriter rowWriter;
+    private final PlatformTransactionManager transactionManager;
 
-    @Transactional
     public UploadResult upload(UploadType type, String fileName, InputStream in) {
         return upload(type, fileName, in, null);
     }
 
     /** mapping: 사람이 확인한 컬럼 매핑(표준 → 파일 컬럼). null 이면 표준 헤더만 받는다. (#71) */
-    @Transactional
     public UploadResult upload(UploadType type, String fileName, InputStream in, Map<String, String> mapping) {
-        try (Reader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
+        return upload(type, fileName, in, mapping, false);
+    }
+
+    public UploadResult upload(UploadType type, String fileName, InputStream in, Map<String, String> mapping,
+                               boolean force) {
+        MessageDigest digest = sha256();
+        // 파서가 파일을 끝까지 읽으므로 한 번 읽으면서 해시도 함께 계산한다
+        try (Reader reader = new InputStreamReader(new DigestInputStream(in, digest), StandardCharsets.UTF_8)) {
             return switch (type) {
-                case PAYMENT -> uploadPayments(fileName, reader, mapping);
-                case ORDER -> uploadOrders(fileName, reader, mapping);
+                case PAYMENT -> {
+                    ParseResult<PaymentRecord> parsed = PaymentCsvMapper.parse(reader, mapping);
+                    yield save(type, fileName, parsed, hash(digest, mapping, force), rowWriter::insertPayments);
+                }
+                case ORDER -> {
+                    ParseResult<OrderRecord> parsed = OrderCsvMapper.parse(reader, mapping);
+                    yield save(type, fileName, parsed, hash(digest, mapping, force), rowWriter::insertOrders);
+                }
             };
         } catch (IOException e) {
             throw new BadRequestException("파일을 읽을 수 없습니다: " + e.getMessage());
         }
     }
 
-    private UploadResult uploadPayments(String fileName, Reader reader, Map<String, String> mapping) {
-        ParseResult<PaymentRecord> parsed = PaymentCsvMapper.parse(reader, mapping);
-        UploadBatch batch = saveBatch(UploadType.PAYMENT, fileName, parsed);
-        rowWriter.insertPayments(batch.getId(), parsed.valid());
-        return UploadResult.of(batch, parsed);
+    private <T> UploadResult save(UploadType type, String fileName, ParseResult<T> parsed, String contentHash,
+                                  BiConsumer<Long, List<T>> insertRows) {
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        try {
+            return tx.execute(status -> {
+                Optional<UploadBatch> existing = find(type, contentHash);
+                if (existing.isPresent()) {
+                    return UploadResult.of(existing.get(), parsed, true);
+                }
+                UploadBatch batch = batchRepository.save(UploadBatch.builder()
+                        .type(type).fileName(fileName)
+                        .totalRows(parsed.totalRows()).validRows(parsed.validRows()).errorRows(parsed.errorRows())
+                        .contentHash(contentHash)
+                        .build());
+                insertRows.accept(batch.getId(), parsed.valid());
+                return UploadResult.of(batch, parsed, false);
+            });
+        } catch (DataIntegrityViolationException e) {
+            // 같은 파일이 동시에 올라와 UNIQUE 에 걸린 경우: 먼저 커밋한 배치를 돌려준다
+            return tx.execute(status -> find(type, contentHash))
+                    .map(batch -> UploadResult.of(batch, parsed, true))
+                    .orElseThrow(() -> e);
+        }
     }
 
-    private UploadResult uploadOrders(String fileName, Reader reader, Map<String, String> mapping) {
-        ParseResult<OrderRecord> parsed = OrderCsvMapper.parse(reader, mapping);
-        UploadBatch batch = saveBatch(UploadType.ORDER, fileName, parsed);
-        rowWriter.insertOrders(batch.getId(), parsed.valid());
-        return UploadResult.of(batch, parsed);
+    private Optional<UploadBatch> find(UploadType type, String contentHash) {
+        return contentHash == null ? Optional.empty() : batchRepository.findByTypeAndContentHash(type, contentHash);
     }
 
-    private UploadBatch saveBatch(UploadType type, String fileName, ParseResult<?> parsed) {
-        return batchRepository.save(UploadBatch.builder()
-                .type(type).fileName(fileName)
-                .totalRows(parsed.totalRows()).validRows(parsed.validRows()).errorRows(parsed.errorRows())
-                .build());
+    private static String hash(MessageDigest digest, Map<String, String> mapping, boolean force) {
+        if (force) {
+            return null;
+        }
+        if (mapping != null) {
+            // 키 순서만 다른 매핑은 같은 매핑이다
+            digest.update(JSON.writeValueAsString(new TreeMap<>(mapping)).getBytes(StandardCharsets.UTF_8));
+        }
+        return HexFormat.of().formatHex(digest.digest());
+    }
+
+    private static MessageDigest sha256() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 }
