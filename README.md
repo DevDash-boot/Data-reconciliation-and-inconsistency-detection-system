@@ -172,7 +172,7 @@ ollama pull qwen2.5:7b        # https://ollama.com 설치 후 (약 4.7GB)
 
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
-| POST | `/api/uploads` | ADMIN | CSV 업로드 (`type=PAYMENT\|ORDER`, `file`, 헤더가 다르면 `mapping` JSON) |
+| POST | `/api/uploads` | ADMIN | CSV 업로드 (`type=PAYMENT\|ORDER`, `file`, 헤더가 다르면 `mapping` JSON). 새로 적재 201, 같은 파일·매핑이면 기존 배치 200(`reused`). `force=true` 면 중복도 적재 |
 | POST | `/api/uploads/mapping-suggestion` | ADMIN | AI 컬럼 매핑 제안 (`type`, `file`). 적재하지 않음. 헤더가 표준이면 AI 를 부르지 않음 |
 | GET | `/api/uploads` | USER | 업로드 이력 |
 | POST | `/api/jobs` | ADMIN | 대조 실행 (`strategy`, `mode`, `force`) — 새로 실행 201, 재사용 200 |

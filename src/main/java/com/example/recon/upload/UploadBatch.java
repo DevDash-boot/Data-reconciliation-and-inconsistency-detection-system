@@ -8,6 +8,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
@@ -18,7 +19,9 @@ import java.time.LocalDateTime;
 
 /** CSV 파일 1회 업로드 단위. 원천 데이터 행들이 이 배치에 속한다. */
 @Entity
-@Table(name = "upload_batch")
+@Table(name = "upload_batch", uniqueConstraints = {
+        @UniqueConstraint(name = "uq_batch_type_hash", columnNames = {"type", "content_hash"})
+})
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class UploadBatch {
@@ -43,12 +46,18 @@ public class UploadBatch {
     @Column(name = "error_rows", nullable = false)
     private int errorRows;
 
+    /** SHA-256(파일 바이트 + 정규화한 매핑 JSON). force 로 올린 배치는 null (#79) */
+    @Column(name = "content_hash", length = 64)
+    private String contentHash;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
     @Builder
-    public UploadBatch(UploadType type, String fileName, int totalRows, int validRows, int errorRows) {
+    public UploadBatch(UploadType type, String fileName, int totalRows, int validRows, int errorRows,
+                       String contentHash) {
+        this.contentHash = contentHash;
         this.type = type;
         this.fileName = fileName;
         this.totalRows = totalRows;
