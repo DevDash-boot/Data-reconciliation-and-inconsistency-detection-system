@@ -86,4 +86,17 @@ class CsvMapperTest {
         assertThat(r.valid().get(0).totalAmount()).isEqualTo(30000L);
         assertThat(r.valid().get(0).status()).isEqualTo("PAID");
     }
+
+    @Test
+    @DisplayName("선택 컬럼 cancel_amount: 있으면 읽고, 비면 0, 원 금액보다 크면 행 오류 (#78)")
+    void optionalCancelAmount() {
+        ParseResult<PaymentRecord> r = PaymentCsvMapper.parse(new StringReader(
+                "payment_id,merchant_uid,amount,status,paid_at,cancel_amount\n"
+                        + "imp_1,O-1,1000,partial_cancelled,2026-11-01T10:00:00,300\n"
+                        + "imp_2,O-2,1000,paid,2026-11-01T10:00:00,\n"
+                        + "imp_3,O-3,1000,paid,2026-11-01T10:00:00,1001\n"));
+
+        assertThat(r.valid()).extracting(PaymentRecord::cancelAmount).containsExactly(300L, 0L);
+        assertThat(r.errorRows()).isEqualTo(1);
+    }
 }
