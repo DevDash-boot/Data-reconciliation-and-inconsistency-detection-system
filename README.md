@@ -175,7 +175,7 @@ ollama pull qwen2.5:7b        # https://ollama.com 설치 후 (약 4.7GB)
 | POST | `/api/uploads` | ADMIN | CSV 업로드 (`type=PAYMENT\|ORDER`, `file`, 헤더가 다르면 `mapping` JSON) |
 | POST | `/api/uploads/mapping-suggestion` | ADMIN | AI 컬럼 매핑 제안 (`type`, `file`). 적재하지 않음. 헤더가 표준이면 AI 를 부르지 않음 |
 | GET | `/api/uploads` | USER | 업로드 이력 |
-| POST | `/api/jobs` | ADMIN | 대조 실행 (`strategy`, `mode`, `force`) — 새로 실행 201, 재사용 200 |
+| POST | `/api/jobs` | ADMIN | 대조 실행 (`strategy`, `mode`, `force`, `periodFrom`, `periodTo`) — 새로 실행 201, 재사용 200. 기간은 `yyyy-MM-dd` 양 끝 포함(둘 다 지정), 비우면 배치 전체 |
 | GET | `/api/jobs`, `/api/jobs/{id}` | USER | Job 조회 |
 | GET | `/api/mismatches` | USER | 불일치 목록 (`jobId,type,status,keyword,from,to,page,size` — from/to 는 발견일 `yyyy-MM-dd`) |
 | GET | `/api/mismatches/{id}`, `/{id}/history` | USER | 상세, 상태 변경 이력 |
@@ -230,7 +230,7 @@ JDBC batch 로 업로드 적재는 10만 건에서 80.9%(39.8초 → 7.6초), 10
 > 기반(Flyway 마이그레이션) → 도메인 예외(대조 기간, 날짜 경계 유예, 취소·부분취소 순액 대조, 자동 해소) → 자동화(중복 업로드 방지, PortOne·주문 수집과 완전성 검증, 정기 대조) → 알림(Slack·메일, 운영 지표) 순서이고, 운영 안전(재실행 시 이력 보존, 처리 사유 코드·CSV 내보내기, 원천 데이터 보존 기간)을 사이에 넣었습니다.
 
 - 퍼지(유사) 매칭, Excel 입력, 분할 결제 미지원. 부분 취소는 미지원 → M6 P3(`NET` 전략)에서 설계
-- 자정 전후 시차 보정 없음 (날짜 비교를 하지 않음) → M6 P1·P2(대조 기간 + 유예)에서 설계
+- 자정 전후 시차 보정 없음 (대조 기간은 지정할 수 있지만 경계 유예는 없음) → M6 P2(유예)에서 설계
 - Job 은 동기 실행 (요청 스레드에서 끝날 때까지 대기) → 비동기 + 진행률 (M6 이후, 정기 실행이 기본이 되면 우선순위 낮음)
 - `force` 재실행이 기존 Job 의 처리 이력까지 삭제 → M6 P9(삭제 대신 대체)에서 설계
 - 청크 쿼리가 청크마다 batch 범위를 다시 훑음 → 키 해시 컬럼 저장 후 범위 조회로 개선 가능

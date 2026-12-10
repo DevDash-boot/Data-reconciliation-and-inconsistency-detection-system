@@ -47,6 +47,7 @@ public class DashboardViewController {
             row.put("id", j.id());
             row.put("status", j.status());
             row.put("strategy", j.strategy());
+            row.put("period", j.periodFrom() == null ? "전체" : j.periodFrom() + " ~ " + j.periodTo());
             row.put("totalA", j.totalA());
             row.put("totalB", j.totalB());
             row.put("mismatches", j.missingInA() + j.missingInB() + j.duplicate() + j.valueDiff());

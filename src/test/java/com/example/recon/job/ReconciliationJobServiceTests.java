@@ -75,6 +75,48 @@ class ReconciliationJobServiceTests {
     }
 
     @Test
+    @DisplayName("대조 기간: 경계 안의 행만 대조하고, 기간이 다르면 다른 Job 이다 (#77)")
+    void runWithPeriod() {
+        UploadResult a = uploadService.upload(UploadType.PAYMENT, "a.csv", TestCsv.stream(TestCsv.payments(
+                "imp_1,O-1,100,paid,2026-10-31T23:59:59",     // 기간 밖
+                "imp_2,O-2,100,paid,2026-11-01T00:00:00",     // 포함
+                "imp_3,O-3,100,paid,2026-11-01T23:59:59",     // 포함, MISSING_IN_B
+                "imp_4,O-4,100,paid,2026-11-02T00:00:00")));  // 기간 밖
+        UploadResult b = uploadService.upload(UploadType.ORDER, "b.csv", TestCsv.stream(TestCsv.orders(
+                "O-2,100,PAID,2026-11-01T00:00:00",
+                "O-5,100,PAID,2026-11-02T00:00:00")));        // 기간 밖
+
+        JobRequest request = new JobRequest(a.batchId(), b.batchId(), "EXACT", null, null,
+                "2026-11-01", "2026-11-01");
+        JobResponse r = jobService.run(request);
+
+        assertThat(r.totalA()).isEqualTo(2);
+        assertThat(r.totalB()).isEqualTo(1);
+        assertThat(r.outOfPeriodA()).isEqualTo(2);
+        assertThat(r.outOfPeriodB()).isEqualTo(1);
+        assertThat(r.missingInB()).isEqualTo(1);
+        assertThat(r.missingInA()).isZero();
+        assertThat(r.periodFrom()).hasToString("2026-11-01");
+        assertThat(jobService.run(request).reused()).isTrue();
+
+        JobResponse whole = jobService.run(JobRequest.of(a.batchId(), b.batchId(), "EXACT"));
+        assertThat(whole.id()).isNotEqualTo(r.id());
+        assertThat(whole.totalA()).isEqualTo(4);
+        assertThat(whole.outOfPeriodA()).isZero();
+    }
+
+    @Test
+    @DisplayName("기간이 한쪽만 있거나, 형식이 틀리거나, 앞뒤가 바뀌면 400")
+    void invalidPeriod() {
+        UploadResult[] up = uploadSample();
+        for (String[] period : new String[][]{
+                {"2026-11-01", null}, {null, "2026-11-01"}, {"2026/11/01", "2026-11-01"}, {"2026-11-02", "2026-11-01"}}) {
+            assertThatThrownBy(() -> jobService.run(new JobRequest(up[0].batchId(), up[1].batchId(), "EXACT",
+                    null, null, period[0], period[1]))).isInstanceOf(BadRequestException.class);
+        }
+    }
+
+    @Test
     @DisplayName("저장된 Job 을 조회할 수 있다")
     void getJob() {
         UploadResult[] up = uploadSample();

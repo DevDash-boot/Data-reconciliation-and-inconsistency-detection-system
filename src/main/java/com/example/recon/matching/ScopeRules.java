@@ -39,7 +39,7 @@ public final class ScopeRules {
         int excluded = 0;
         for (Row r : raw) {
             if (inScopeA(r.status())) {
-                rows.add(new Row(r.key().trim(), r.amount(), normalizeA(r.status())));
+                rows.add(new Row(r.key().trim(), r.amount(), normalizeA(r.status()), r.occurredAt()));
             } else {
                 excluded++;
             }
@@ -52,7 +52,7 @@ public final class ScopeRules {
         int excluded = 0;
         for (Row r : raw) {
             if (inScopeB(r.status())) {
-                rows.add(new Row(r.key().trim(), r.amount(), r.status()));
+                rows.add(new Row(r.key().trim(), r.amount(), r.status(), r.occurredAt()));
             } else {
                 excluded++;
             }
