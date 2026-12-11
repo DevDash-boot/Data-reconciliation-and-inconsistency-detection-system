@@ -64,7 +64,7 @@ class MismatchStatusServiceTests {
     @Test
     @DisplayName("재오픈하면 처리자/시각이 비워지고 이력이 2건이 된다")
     void reopen() {
-        statusService.change(ids.get(0), "IGNORED", "테스트 데이터", "admin");
+        statusService.change(ids.get(0), "IGNORED", "테스트 데이터", "TEST_ORDER", "admin");
 
         MismatchResponse r = statusService.change(ids.get(0), "OPEN", null, "admin");
 
@@ -79,7 +79,7 @@ class MismatchStatusServiceTests {
     void invalidTransition() {
         statusService.change(ids.get(0), "RESOLVED", null, "admin");
 
-        assertThatThrownBy(() -> statusService.change(ids.get(0), "IGNORED", null, "admin"))
+        assertThatThrownBy(() -> statusService.change(ids.get(0), "IGNORED", null, "TEST_ORDER", "admin"))
                 .isInstanceOf(BadRequestException.class);
         assertThatThrownBy(() -> statusService.change(ids.get(1), "OPEN", null, "admin"))
                 .isInstanceOf(BadRequestException.class);
@@ -100,7 +100,7 @@ class MismatchStatusServiceTests {
     @Test
     @DisplayName("일괄 변경: 전부 바뀌고 이력이 건마다 남는다")
     void bulkSuccess() {
-        List<MismatchResponse> r = statusService.changeBulk(ids, "IGNORED", "일괄 무시", "admin");
+        List<MismatchResponse> r = statusService.changeBulk(ids, "IGNORED", "일괄 무시", "KNOWN_ISSUE", "admin");
 
         assertThat(r).hasSize(3);
         for (Long id : ids) {

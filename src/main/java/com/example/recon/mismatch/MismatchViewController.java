@@ -73,6 +73,10 @@ public class MismatchViewController {
         model.addAttribute("keyword", keyword == null ? "" : keyword);
         model.addAttribute("from", fromDate == null ? "" : fromDate.toString());
         model.addAttribute("to", toDate == null ? "" : toDate.toString());
+        // 내보내기(#81)는 Job 단위라 Job 을 고른 경우에만 링크를 보인다
+        model.addAttribute("exportUrl", jobId == null ? ""
+                : "/api/jobs/" + jobId + "/mismatches/export" + base.substring("/mismatches".length()));
+        model.addAttribute("canExport", jobId != null);
         model.addAttribute("typeOptions", options(MismatchType.values(), typeFilter));
         model.addAttribute("statusOptions", options(MismatchStatus.values(), statusFilter));
         model.addAttribute("totalElements", result.totalElements());
@@ -98,6 +102,7 @@ public class MismatchViewController {
         model.addAttribute("resolvedBy", m.resolvedBy() == null ? "" : m.resolvedBy());
         model.addAttribute("memo", m.memo() == null ? "" : m.memo());
         model.addAttribute("createdAt", String.valueOf(m.createdAt()).replace('T', ' '));
+        model.addAttribute("reason", m.reason() == null ? "" : m.reason().label());
 
         // AI 원인 분석 (#67): 저장된 결과가 있으면 보여 주고, 켜져 있으면 분석 버튼을 보인다
         model.addAttribute("aiEnabled", analysisService.isEnabled());

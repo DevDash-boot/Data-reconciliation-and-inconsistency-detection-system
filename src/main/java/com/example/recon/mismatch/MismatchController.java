@@ -49,13 +49,14 @@ public class MismatchController {
     @PatchMapping("/{id}/status")
     public MismatchResponse changeStatus(@PathVariable Long id, @RequestBody StatusChangeRequest request,
                                          Principal principal) {
-        return statusService.change(id, request.status(), request.memo(), actor(principal));
+        return statusService.change(id, request.status(), request.memo(), request.reason(), actor(principal));
     }
 
     @PatchMapping("/status")
     public List<MismatchResponse> changeStatusBulk(@RequestBody BulkStatusChangeRequest request,
                                                    Principal principal) {
-        return statusService.changeBulk(request.ids(), request.status(), request.memo(), actor(principal));
+        return statusService.changeBulk(request.ids(), request.status(), request.memo(), request.reason(),
+                actor(principal));
     }
 
     @GetMapping("/{id}/history")

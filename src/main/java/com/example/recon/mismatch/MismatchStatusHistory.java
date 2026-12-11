@@ -50,13 +50,18 @@ public class MismatchStatusHistory {
     @Column(length = 500)
     private String memo;
 
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private MismatchReason reason;
+
     @CreationTimestamp
     @Column(name = "changed_at", nullable = false, updatable = false)
     private LocalDateTime changedAt;
 
     @Builder
     public MismatchStatusHistory(Long mismatchId, MismatchStatus fromStatus, MismatchStatus toStatus,
-                                 String changedBy, String memo) {
+                                 String changedBy, String memo, MismatchReason reason) {
+        this.reason = reason;
         this.mismatchId = mismatchId;
         this.fromStatus = fromStatus;
         this.toStatus = toStatus;

@@ -2,6 +2,7 @@ package com.example.recon.dashboard;
 
 import com.example.recon.common.exception.NotFoundException;
 import com.example.recon.job.JobResponse;
+import com.example.recon.mismatch.MismatchReason;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -40,6 +41,15 @@ public class DashboardViewController {
         model.addAttribute("statusValuesJson", numbers(s.byStatus().values()));
         model.addAttribute("dailyLabelsJson", strings(s.daily().stream().map(DailyCount::date).toList()));
         model.addAttribute("dailyValuesJson", numbers(s.daily().stream().map(DailyCount::count).toList()));
+
+        List<Map<String, Object>> reasons = new ArrayList<>();
+        s.ignoredByReason().forEach((code, count) -> {
+            if (count > 0) {
+                reasons.add(Map.of("code", code, "label", MismatchReason.valueOf(code).label(), "count", count));
+            }
+        });
+        model.addAttribute("reasons", reasons);
+        model.addAttribute("hasReasons", !reasons.isEmpty());
 
         List<Map<String, Object>> jobs = new ArrayList<>();
         for (JobResponse j : s.recentJobs()) {

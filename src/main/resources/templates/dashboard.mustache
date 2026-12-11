@@ -56,6 +56,13 @@
   <div class="col-md-4"><div class="card"><div class="card-header">일별 발견 추이 (최근 14일)</div><div class="card-body"><canvas id="dailyChart"></canvas></div></div></div>
 </div>
 
+{{#hasReasons}}
+<h6>사유별 IGNORED 건수</h6>
+<table class="table table-sm w-auto mb-4">
+  <tbody>{{#reasons}}<tr><td>{{code}}</td><td>{{label}}</td><td class="text-end">{{count}}</td></tr>{{/reasons}}</tbody>
+</table>
+{{/hasReasons}}
+
 <h6>최근 대조 Job</h6>
 <table class="table table-sm">
   <thead><tr><th>Job</th><th>상태</th><th>전략</th><th>A</th><th>B</th><th>불일치</th><th></th></tr></thead>
