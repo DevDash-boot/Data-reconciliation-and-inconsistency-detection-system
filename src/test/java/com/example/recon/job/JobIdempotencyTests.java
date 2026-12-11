@@ -84,7 +84,7 @@ class JobIdempotencyTests {
     void forceSupersedesAndInherits() {
         SampleUploads.Batches b = SampleUploads.upload(uploadService);
         JobResponse first = jobService.run(JobRequest.of(b.paymentBatchId(), b.orderBatchId(), "EXACT"));
-        statusService.change(mismatchId(first.id(), "O-2"), "IGNORED", "테스트 주문", "kim");
+        statusService.change(mismatchId(first.id(), "O-2"), "IGNORED", "테스트 주문", "TEST_ORDER", "kim");
 
         JobResponse forced = jobService.run(
                 new JobRequest(b.paymentBatchId(), b.orderBatchId(), "EXACT", null, true));
@@ -101,8 +101,12 @@ class JobIdempotencyTests {
                 .isEqualTo("IGNORED");
         assertThat(jdbc.queryForObject("SELECT resolved_by FROM mismatch WHERE id = ?", String.class, inherited))
                 .isEqualTo("kim");
-        assertThat(statusService.history(inherited)).singleElement()
-                .satisfies(h -> assertThat(h.actorType()).isEqualTo(ActorType.SYSTEM));
+        assertThat(jdbc.queryForObject("SELECT reason FROM mismatch WHERE id = ?", String.class, inherited))
+                .isEqualTo("TEST_ORDER");
+        assertThat(statusService.history(inherited)).singleElement().satisfies(h -> {
+            assertThat(h.actorType()).isEqualTo(ActorType.SYSTEM);
+            assertThat(h.reason()).hasToString("TEST_ORDER");
+        });
         assertThat(count("SELECT COUNT(*) FROM mismatch_status_history")).isEqualTo(2);
 
         // 검색·대시보드 기본값은 대체된 Job 을 뺀다

@@ -11,6 +11,7 @@
   <div class="col-12"><div id="ai-search-message" class="small"></div></div>
 </div>
 {{/aiSearchEnabled}}
+{{#canExport}}<a class="btn btn-outline-success btn-sm mb-2" href="{{exportUrl}}">CSV 내보내기</a>{{/canExport}}
 <form id="filter-form" class="row g-2 mb-3" method="get" action="/mismatches">
   <div class="col-auto">
     <input class="form-control" type="number" name="jobId" placeholder="Job ID" value="{{jobId}}">

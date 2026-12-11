@@ -51,6 +51,10 @@ public class MismatchStatusHistory {
     private String memo;
 
     @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private MismatchReason reason;
+
+    @Enumerated(EnumType.STRING)
     @Column(name = "actor_type", nullable = false, length = 10)
     private ActorType actorType;
 
@@ -60,7 +64,8 @@ public class MismatchStatusHistory {
 
     @Builder
     public MismatchStatusHistory(Long mismatchId, MismatchStatus fromStatus, MismatchStatus toStatus,
-                                 String changedBy, String memo, ActorType actorType) {
+                                 String changedBy, String memo, MismatchReason reason, ActorType actorType) {
+        this.reason = reason;
         this.actorType = actorType == null ? ActorType.USER : actorType;
         this.mismatchId = mismatchId;
         this.fromStatus = fromStatus;

@@ -11,6 +11,10 @@ spring:
       max-file-size: 500MB
       max-request-size: 500MB
 
+  mvc:
+    async:
+      request-timeout: 10m     # 큰 CSV 내보내기(#81)가 중간에 끊기지 않게 한다
+
   datasource:
     # rewriteBatchedStatements=true : JDBC batch 를 여러 행짜리 INSERT 하나로 묶어 보낸다 (#13)
     url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:recon}?serverTimezone=Asia/Seoul&characterEncoding=UTF-8&rewriteBatchedStatements=true

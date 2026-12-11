@@ -7,6 +7,18 @@
 <button id="ai-label" class="btn btn-outline-primary btn-sm mb-3">AI 로 그룹 이름 붙이기 <span class="badge text-bg-warning">AI</span></button>
 <span id="ai-label-message" class="small ms-2"></span>
 {{/aiEnabled}}
+<div class="mb-2">
+  <label class="small me-1" for="bulk-reason">처리 사유 (IGNORED 는 필수)</label>
+  <select id="bulk-reason" class="form-select form-select-sm d-inline-block w-auto">
+    <option value="">선택 안 함</option>
+    <option value="TIMING">시차</option>
+    <option value="TEST_ORDER">테스트·내부 거래</option>
+    <option value="MANUAL_ADJUSTED">수기 정정 완료</option>
+    <option value="KNOWN_ISSUE">알려진 시스템 이슈</option>
+    <option value="DUPLICATE_SOURCE">원천 중복 적재</option>
+    <option value="OTHER">기타</option>
+  </select>
+</div>
 <div id="group-message" class="small mb-2"></div>
 
 <table class="table table-sm align-middle">
@@ -46,7 +58,8 @@
     const res = await fetch('/api/mismatches/status', {
       method: 'PATCH',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ids: group.ids, status: status, memo: '그룹 일괄 처리: ' + label})
+      body: JSON.stringify({ids: group.ids, status: status, memo: '그룹 일괄 처리: ' + label,
+          reason: document.getElementById('bulk-reason').value})
     });
     if (res.ok) { location.reload(); return; }
     show('group-message', 'text-danger', await errorText(res, '상태 변경에 실패했습니다'));

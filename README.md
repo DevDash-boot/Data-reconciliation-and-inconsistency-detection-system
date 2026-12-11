@@ -183,8 +183,10 @@ ollama pull qwen2.5:7b        # https://ollama.com 설치 후 (약 4.7GB)
 | DELETE | `/api/jobs/{id}?confirm={id}` | ADMIN | Job 과 불일치·처리 이력 삭제 |
 | GET | `/api/mismatches` | USER | 불일치 목록 (`jobId,type,status,keyword,from,to,page,size` — from/to 는 발견일 `yyyy-MM-dd`) |
 | GET | `/api/mismatches/{id}`, `/{id}/history` | USER | 상세, 상태 변경 이력 |
-| PATCH | `/api/mismatches/{id}/status` | ADMIN | 상태 변경 |
-| PATCH | `/api/mismatches/status` | ADMIN | 일괄 상태 변경 (전부 또는 전무) |
+| PATCH | `/api/mismatches/{id}/status` | ADMIN | 상태 변경 (`status`, `memo`, `reason`). `IGNORED` 는 `reason` 필수(`TIMING`, `TEST_ORDER`, `MANUAL_ADJUSTED`, `KNOWN_ISSUE`, `DUPLICATE_SOURCE`, `OTHER`), `OTHER` 는 `memo` 필수 |
+| PATCH | `/api/mismatches/status` | ADMIN | 일괄 상태 변경 (전부 또는 전무). 사유 규칙은 단건과 같음 |
+| GET | `/api/jobs/{id}/mismatches/export` | USER | 불일치 CSV (목록과 같은 필터, UTF-8 BOM) |
+| GET | `/api/mismatch-history/export?from&to` | USER | 상태 변경 이력 CSV |
 | GET | `/api/dashboard/summary` | USER | 통계 |
 | POST | `/api/mismatches/{id}/ai-analysis` | ADMIN | AI 원인 분석 (`refresh`). 결과가 있으면 재사용. 꺼져 있으면 503 |
 | GET | `/api/mismatches/{id}/ai-analysis` | USER | 저장된 AI 분석 (없으면 204) |

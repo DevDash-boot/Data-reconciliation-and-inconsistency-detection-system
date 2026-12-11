@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -29,18 +30,30 @@ public class MismatchStatusService {
 
     @Transactional
     public MismatchResponse change(Long id, String status, String memo, String actor) {
+        return change(id, status, memo, null, actor);
+    }
+
+    @Transactional
+    public MismatchResponse change(Long id, String status, String memo, String reasonCode, String actor) {
         MismatchStatus to = parseTarget(status);
         validateMemo(memo);
+        MismatchReason reason = parseReason(to, reasonCode, memo);
         Mismatch m = mismatchRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("불일치를 찾을 수 없습니다: " + id));
         requireCurrent(m);
-        apply(m, to, memo, actorOrDefault(actor));
+        apply(m, to, memo, reason, actorOrDefault(actor));
         return MismatchResponse.from(m);
     }
 
     /** 일괄 변경. 전부 성공하거나 전부 실패한다 (하나라도 규칙에 어긋나면 아무것도 바꾸지 않는다). */
     @Transactional
     public List<MismatchResponse> changeBulk(List<Long> ids, String status, String memo, String actor) {
+        return changeBulk(ids, status, memo, null, actor);
+    }
+
+    @Transactional
+    public List<MismatchResponse> changeBulk(List<Long> ids, String status, String memo, String reasonCode,
+                                             String actor) {
         if (ids == null || ids.isEmpty()) {
             throw new BadRequestException("ids 가 비어 있습니다");
         }
@@ -50,6 +63,7 @@ public class MismatchStatusService {
         }
         MismatchStatus to = parseTarget(status);
         validateMemo(memo);
+        MismatchReason reason = parseReason(to, reasonCode, memo);
 
         List<Mismatch> found = mismatchRepository.findAllById(distinct);
         if (found.size() != distinct.size()) {
@@ -67,7 +81,7 @@ public class MismatchStatusService {
         String by = actorOrDefault(actor);
         List<MismatchResponse> result = new ArrayList<>();
         for (Mismatch m : found) {
-            apply(m, to, memo, by);
+            apply(m, to, memo, reason, by);
             result.add(MismatchResponse.from(m));
         }
         return result;
@@ -98,6 +112,7 @@ public class MismatchStatusService {
                         .mismatchId(m.getId()).fromStatus(before).toStatus(m.getStatus())
                         .changedBy("system").actorType(ActorType.SYSTEM)
                         .memo("Job #" + previousJobId + " 재실행에서 이어받음")
+                        .reason(previous.getReason())
                         .build());
                 inherited++;
             }
@@ -122,14 +137,14 @@ public class MismatchStatusService {
                 .stream().map(StatusHistoryResponse::from).toList();
     }
 
-    private void apply(Mismatch m, MismatchStatus to, String memo, String actor) {
+    private void apply(Mismatch m, MismatchStatus to, String memo, MismatchReason reason, String actor) {
         MismatchStatus from = m.getStatus();
         if (!from.canTransitionTo(to)) {
             throw new BadRequestException("#" + m.getId() + " 는 " + from + " -> " + to + " 로 변경할 수 없습니다");
         }
-        m.changeStatus(to, actor, memo);
+        m.changeStatus(to, actor, memo, reason);
         historyRepository.save(MismatchStatusHistory.builder()
-                .mismatchId(m.getId()).fromStatus(from).toStatus(to).changedBy(actor).memo(memo).build());
+                .mismatchId(m.getId()).fromStatus(from).toStatus(to).changedBy(actor).memo(memo).reason(reason).build());
     }
 
     private MismatchStatus parseTarget(String status) {
@@ -138,6 +153,22 @@ public class MismatchStatusService {
             throw new BadRequestException("status 가 필요합니다 (OPEN / RESOLVED / IGNORED)");
         }
         return to;
+    }
+
+    /** IGNORED 는 사유 필수, OTHER 는 메모도 필수. OPEN 으로 되돌릴 때는 사유를 남기지 않는다. (#81) */
+    private MismatchReason parseReason(MismatchStatus to, String code, String memo) {
+        if (to == MismatchStatus.OPEN) {
+            return null;
+        }
+        MismatchReason reason = MismatchQueryService.parseEnum(MismatchReason.class, code);
+        if (to == MismatchStatus.IGNORED && reason == null) {
+            throw new BadRequestException("IGNORED 로 바꾸려면 reason 이 필요합니다: "
+                    + Arrays.toString(MismatchReason.values()));
+        }
+        if (reason == MismatchReason.OTHER && (memo == null || memo.isBlank())) {
+            throw new BadRequestException("reason=OTHER 면 memo 가 필요합니다");
+        }
+        return reason;
     }
 
     private void validateMemo(String memo) {

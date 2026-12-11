@@ -2,6 +2,7 @@ package com.example.recon.dashboard;
 
 import com.example.recon.job.JobResponse;
 import com.example.recon.job.ReconciliationJobService;
+import com.example.recon.mismatch.MismatchReason;
 import com.example.recon.mismatch.MismatchStatus;
 import com.example.recon.mismatch.MismatchType;
 import lombok.RequiredArgsConstructor;
@@ -50,6 +51,12 @@ public class DashboardService {
         jdbc.query("SELECT status, COUNT(*) FROM mismatch" + where + " GROUP BY status",
                 (RowCallbackHandler) rs -> byStatus.put(rs.getString(1), rs.getLong(2)), args);
 
+        Map<String, Long> ignoredByReason = zeroed(MismatchReason.values());
+        String and = where.isEmpty() ? " WHERE " : where + " AND ";
+        jdbc.query("SELECT reason, COUNT(*) FROM mismatch" + and + "status = 'IGNORED' AND reason IS NOT NULL "
+                        + "GROUP BY reason",
+                (RowCallbackHandler) rs -> ignoredByReason.put(rs.getString(1), rs.getLong(2)), args);
+
         List<DailyCount> daily = new ArrayList<>();
         jdbc.query("SELECT CAST(created_at AS DATE) AS d, COUNT(*) FROM mismatch" + where
                         + " GROUP BY CAST(created_at AS DATE) ORDER BY d DESC LIMIT " + DAYS,
@@ -59,7 +66,7 @@ public class DashboardService {
 
         long total = byStatus.values().stream().mapToLong(Long::longValue).sum();
         List<JobResponse> recent = jobService.list(includeSuperseded).stream().limit(RECENT_JOBS).toList();
-        return new DashboardSummary(jobId, total, byType, byStatus, daily, recent);
+        return new DashboardSummary(jobId, total, byType, byStatus, daily, recent, ignoredByReason);
     }
 
     private static Map<String, Long> zeroed(Enum<?>[] values) {

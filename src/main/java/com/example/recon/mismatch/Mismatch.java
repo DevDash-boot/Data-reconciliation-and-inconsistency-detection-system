@@ -72,6 +72,11 @@ public class Mismatch {
     @Column(length = 500)
     private String memo;
 
+    /** 처리 사유 코드 (#81). OPEN 이면 null */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private MismatchReason reason;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -82,6 +87,7 @@ public class Mismatch {
         this.resolvedBy = previous.resolvedBy;
         this.resolvedAt = previous.resolvedAt;
         this.memo = previous.memo;
+        this.reason = previous.reason;
     }
 
     @Builder
@@ -97,8 +103,9 @@ public class Mismatch {
      * 상태를 바꾼다. 전이 규칙 검증은 호출하는 서비스가 한다. (MismatchStatus.canTransitionTo)
      * OPEN 으로 되돌리면 처리자/처리 시각을 비운다.
      */
-    public void changeStatus(MismatchStatus to, String by, String memo) {
+    public void changeStatus(MismatchStatus to, String by, String memo, MismatchReason reason) {
         this.status = to;
+        this.reason = reason;
         if (to == MismatchStatus.OPEN) {
             this.resolvedBy = null;
             this.resolvedAt = null;

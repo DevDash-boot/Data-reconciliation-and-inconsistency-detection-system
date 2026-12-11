@@ -117,7 +117,7 @@ class MismatchGroupTests {
     @DisplayName("처리한(OPEN 아닌) 불일치는 그룹에서 빠진다")
     void onlyOpen() {
         List<Long> ids = groupService.ids(jobId, "VALUE_DIFF:status(CANCELLED/PAID)").ids();
-        statusService.changeBulk(ids, "IGNORED", "test", "admin");
+        statusService.changeBulk(ids, "IGNORED", "test", "TEST_ORDER", "admin");
 
         MismatchGroupsResponse res = groupService.groups(jobId);
         assertThat(res.groups()).noneMatch(g -> g.key().equals("VALUE_DIFF:status(CANCELLED/PAID)"));
@@ -174,7 +174,7 @@ class MismatchGroupTests {
         assertThat(first.truncated()).isTrue();
         assertThat(first.ids()).hasSize(MismatchStatusService.MAX_BULK);
 
-        statusService.changeBulk(first.ids(), "IGNORED", "그룹 일괄 처리", "admin");
+        statusService.changeBulk(first.ids(), "IGNORED", "그룹 일괄 처리", "KNOWN_ISSUE", "admin");
         MismatchGroupIdsResponse rest = groupService.ids(jobId, "MISSING_IN_B");
         assertThat(rest.total()).isEqualTo(1);
         assertThat(rest.truncated()).isFalse();
