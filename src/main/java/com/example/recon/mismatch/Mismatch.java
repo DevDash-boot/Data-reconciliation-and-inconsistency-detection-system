@@ -76,6 +76,14 @@ public class Mismatch {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    /** 재실행으로 대체된 불일치의 처리 정보를 그대로 가져온다. 처리자·처리 시각은 원래 사람의 것이다. (#80) */
+    void inheritFrom(Mismatch previous) {
+        this.status = previous.status;
+        this.resolvedBy = previous.resolvedBy;
+        this.resolvedAt = previous.resolvedAt;
+        this.memo = previous.memo;
+    }
+
     @Builder
     public Mismatch(ReconciliationJob job, String matchKey, MismatchType type, String diffDetail) {
         this.job = job;

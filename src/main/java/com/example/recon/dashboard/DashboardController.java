@@ -14,7 +14,8 @@ public class DashboardController {
     private final DashboardService dashboardService;
 
     @GetMapping("/summary")
-    public DashboardSummary summary(@RequestParam(required = false) Long jobId) {
-        return dashboardService.summary(jobId);
+    public DashboardSummary summary(@RequestParam(required = false) Long jobId,
+                                    @RequestParam(defaultValue = "false") boolean includeSuperseded) {
+        return dashboardService.summary(jobId, includeSuperseded);
     }
 }

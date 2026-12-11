@@ -9,6 +9,13 @@ public interface ReconciliationJobRepository extends JpaRepository<Reconciliatio
 
     List<ReconciliationJob> findTop50ByOrderByIdDesc();
 
+    List<ReconciliationJob> findTop50ByStatusNotOrderByIdDesc(JobStatus status);
+
+    /** 주어진 Job 이 대체한(대체하는 중인) Job (#80) */
+    Optional<ReconciliationJob> findBySupersededByJobId(Long jobId);
+
+    List<ReconciliationJob> findAllBySupersededByJobId(Long jobId);
+
     /** PENDING / RUNNING / SUCCESS 인 동일 Job (active_key UNIQUE 라서 최대 1건) */
     Optional<ReconciliationJob> findByActiveKey(String activeKey);
 

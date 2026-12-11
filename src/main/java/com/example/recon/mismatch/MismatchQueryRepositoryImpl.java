@@ -1,6 +1,7 @@
 package com.example.recon.mismatch;
 
 import com.example.recon.common.PageResult;
+import com.example.recon.job.JobStatus;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.criteria.CriteriaBuilder;
@@ -48,6 +49,9 @@ public class MismatchQueryRepositoryImpl implements MismatchQueryRepository {
         List<Predicate> list = new ArrayList<>();
         if (c.jobId() != null) {
             list.add(cb.equal(root.get("job").get("id"), c.jobId()));
+        }
+        if (c.jobId() == null && !c.includeSuperseded()) {
+            list.add(cb.notEqual(root.get("job").get("status"), JobStatus.SUPERSEDED));
         }
         if (c.type() != null) {
             list.add(cb.equal(root.get("type"), c.type()));

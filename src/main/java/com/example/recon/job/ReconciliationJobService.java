@@ -12,6 +12,7 @@ import com.example.recon.matching.ReconciliationResult;
 import com.example.recon.matching.Row;
 import com.example.recon.matching.ScopeRules;
 import com.example.recon.mismatch.MismatchBatchWriter;
+import com.example.recon.mismatch.MismatchStatusService;
 import com.example.recon.mismatch.MismatchType;
 import com.example.recon.upload.UploadBatch;
 import com.example.recon.upload.UploadBatchRepository;
@@ -41,7 +42,8 @@ import java.util.Map;
  * 멱등성 정책 (#16)
  *  - "동일 Job" = 결제 배치 + 주문 배치 + 전략  (jobKey)
  *  - 같은 요청이 다시 오면 이미 SUCCESS 인 Job 을 그대로 돌려준다 (reused=true), 새로 계산하지 않는다
- *  - force=true 면 기존 Job 과 그 불일치를 지우고 다시 계산한다 (교체)
+ *  - force=true 면 기존 Job 을 SUPERSEDED 로 남기고 새 Job 을 실행한다 (#80, ADR-014)
+ *    새 Job 이 성공하면 같은 키·같은 유형의 처리 상태를 이어받고, 실패하면 기존 Job 을 SUCCESS 로 되돌린다
  *  - 같은 Job 이 PENDING/RUNNING 이면 409 (동시 실행 방지)
  *  - FAILED 인 Job 은 같은 요청으로 다시 실행할 수 있다
  *  - 최종 방어선은 DB: reconciliation_job.active_key UNIQUE
@@ -57,6 +59,7 @@ public class ReconciliationJobService {
     private final RowLoader rowLoader;
     private final MismatchBatchWriter mismatchWriter;
     private final JobCleanup jobCleanup;
+    private final MismatchStatusService statusService;
     private final PlatformTransactionManager transactionManager;
     private final int partitions;
     private final String defaultMode;
@@ -67,6 +70,7 @@ public class ReconciliationJobService {
                                     RowLoader rowLoader,
                                     MismatchBatchWriter mismatchWriter,
                                     JobCleanup jobCleanup,
+                                    MismatchStatusService statusService,
                                     PlatformTransactionManager transactionManager,
                                     @Value("${recon.chunk.partitions:16}") int partitions,
                                     @Value("${recon.engine.default-mode:IN_MEMORY}") String defaultMode,
@@ -76,6 +80,7 @@ public class ReconciliationJobService {
         this.rowLoader = rowLoader;
         this.mismatchWriter = mismatchWriter;
         this.jobCleanup = jobCleanup;
+        this.statusService = statusService;
         this.transactionManager = transactionManager;
         this.partitions = partitions;
         this.defaultMode = defaultMode;
@@ -106,14 +111,16 @@ public class ReconciliationJobService {
                 log.info("동일한 Job #{} 의 결과를 재사용합니다", existing.id());
                 return existing;
             }
-            log.info("force=true: 기존 Job #{} 와 불일치를 삭제하고 다시 계산합니다", existing.id());
-            tx.executeWithoutResult(status -> jobCleanup.deleteJob(existing.id()));
+            log.info("force=true: 기존 Job #{} 를 대체하고 다시 계산합니다", existing.id());
         }
+        Long previousId = existing == null ? null : existing.id();
 
         // 2) Job 생성. active_key UNIQUE 가 동시에 같은 Job 을 만드는 것을 막는다
         Long jobId;
         try {
             jobId = tx.execute(status -> {
+                // 기존 Job 의 active_key 를 먼저 비워야 새 Job 이 들어갈 수 있다. 한 트랜잭션이라 함께 취소된다
+                ReconciliationJob previous = previousId == null ? null : supersede(previousId);
                 ReconciliationJob job = jobRepository.saveAndFlush(ReconciliationJob.builder()
                         .paymentBatch(batchRepository.getReferenceById(request.paymentBatchId()))
                         .orderBatch(batchRepository.getReferenceById(request.orderBatchId()))
@@ -121,6 +128,9 @@ public class ReconciliationJobService {
                         .jobKey(jobKey)
                         .build());
                 job.markRunning();
+                if (previous != null) {
+                    previous.supersededBy(job.getId());
+                }
                 return job.getId();
             });
         } catch (DataIntegrityViolationException e) {
@@ -135,10 +145,27 @@ public class ReconciliationJobService {
             return result;
         } catch (RuntimeException e) {
             log.error("Job #{} 실행 실패", jobId, e);
-            tx.executeWithoutResult(status ->
-                    jobRepository.findById(jobId).ifPresent(j -> j.markFailed(e.getMessage())));
+            tx.executeWithoutResult(status -> fail(jobId, e.getMessage()));
             throw new JobFailedException(jobId, e.getMessage(), e);
         }
+    }
+
+    private ReconciliationJob supersede(long jobId) {
+        ReconciliationJob previous = jobRepository.findById(jobId)
+                .filter(j -> j.getStatus() == JobStatus.SUCCESS)
+                .orElseThrow(() -> new ConflictException("Job #" + jobId + " 의 상태가 바뀌었습니다. 다시 요청하세요"));
+        previous.markSuperseded();
+        jobRepository.saveAndFlush(previous);
+        return previous;
+    }
+
+    private void fail(long jobId, String message) {
+        jobRepository.findById(jobId).ifPresent(job -> {
+            job.markFailed(message);
+            jobRepository.saveAndFlush(job);   // 새 Job 의 active_key 를 먼저 비운다
+            jobRepository.findBySupersededByJobId(jobId)
+                    .ifPresent(ReconciliationJob::restoreFromSuperseded);
+        });
     }
 
     private JobResponse execute(Long jobId, MatchingStrategy strategy, ExecutionMode mode) {
@@ -166,6 +193,9 @@ public class ReconciliationJobService {
         }
 
         job.markSuccess(totals.toSummary());
+        // 재실행이면 처리 상태를 이어받는다. 저장과 같은 트랜잭션이라 전부 또는 전무
+        jobRepository.findBySupersededByJobId(jobId)
+                .ifPresent(previous -> statusService.inherit(previous.getId(), jobId));
         Map<String, Long> timings = new LinkedHashMap<>();
         timings.put("loadMs", totals.loadNs / 1_000_000);
         timings.put("compareMs", totals.compareNs / 1_000_000);
@@ -218,8 +248,33 @@ public class ReconciliationJobService {
 
     @Transactional(readOnly = true)
     public List<JobResponse> list() {
-        return jobRepository.findTop50ByOrderByIdDesc().stream()
-                .map(j -> JobResponse.from(j, null, false)).toList();
+        return list(false);
+    }
+
+    /** 기본은 대체된(SUPERSEDED) Job 을 빼고 보여 준다 */
+    @Transactional(readOnly = true)
+    public List<JobResponse> list(boolean includeSuperseded) {
+        List<ReconciliationJob> jobs = includeSuperseded
+                ? jobRepository.findTop50ByOrderByIdDesc()
+                : jobRepository.findTop50ByStatusNotOrderByIdDesc(JobStatus.SUPERSEDED);
+        return jobs.stream().map(j -> JobResponse.from(j, null, false)).toList();
+    }
+
+    /** 삭제 API 전용 (#80). 실수를 막기 위해 confirm 에 같은 Job id 를 받아야 한다. */
+    @Transactional
+    public void delete(Long id, Long confirm) {
+        if (!id.equals(confirm)) {
+            throw new BadRequestException("삭제하려면 confirm=" + id + " 를 함께 보내야 합니다");
+        }
+        ReconciliationJob job = jobRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Job 을 찾을 수 없습니다: " + id));
+        if (job.getStatus() == JobStatus.PENDING || job.getStatus() == JobStatus.RUNNING) {
+            throw new ConflictException("실행 중인 Job 은 삭제할 수 없습니다: " + id);
+        }
+        jobRepository.findAllBySupersededByJobId(id).forEach(j -> j.supersededBy(null));
+        jobRepository.flush();
+        log.warn("Job #{} 와 불일치·처리 이력을 삭제합니다", id);
+        jobCleanup.deleteJob(id);
     }
 
     private MatchingStrategy resolveStrategy(String requested) {

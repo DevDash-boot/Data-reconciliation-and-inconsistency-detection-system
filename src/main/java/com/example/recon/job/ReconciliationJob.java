@@ -97,6 +97,10 @@ public class ReconciliationJob {
     @Column(name = "value_diff_count", nullable = false)
     private int valueDiffCount;
 
+    /** 이 Job 을 대체한(또는 대체하는 중인) Job (#80) */
+    @Column(name = "superseded_by_job_id")
+    private Long supersededByJobId;
+
     @Column(name = "error_message", length = 1000)
     private String errorMessage;
 
@@ -132,6 +136,23 @@ public class ReconciliationJob {
         this.status = JobStatus.SUCCESS;
         this.finishedAt = LocalDateTime.now();
         this.errorMessage = null;
+    }
+
+    /** 재실행을 시작할 때 부른다. active_key 를 비워 새 Job 이 같은 키로 들어올 수 있게 한다. (#80) */
+    public void markSuperseded() {
+        this.status = JobStatus.SUPERSEDED;
+        this.activeKey = null;
+    }
+
+    public void supersededBy(Long jobId) {
+        this.supersededByJobId = jobId;
+    }
+
+    /** 재실행이 실패했을 때 대체를 취소한다. */
+    public void restoreFromSuperseded() {
+        this.status = JobStatus.SUCCESS;
+        this.activeKey = this.jobKey;
+        this.supersededByJobId = null;
     }
 
     public void markFailed(String message) {
