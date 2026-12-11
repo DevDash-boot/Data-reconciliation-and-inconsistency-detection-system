@@ -9,7 +9,7 @@ public final class MatchingStrategies {
     }
 
     public static List<String> names() {
-        return List.of(ExactMatchStrategy.NAME, AmountOnlyStrategy.NAME);
+        return List.of(ExactMatchStrategy.NAME, AmountOnlyStrategy.NAME, NetAmountStrategy.NAME);
     }
 
     public static MatchingStrategy of(String name) {
@@ -19,6 +19,7 @@ public final class MatchingStrategies {
         return switch (name.trim().toUpperCase()) {
             case ExactMatchStrategy.NAME -> new ExactMatchStrategy();
             case AmountOnlyStrategy.NAME -> new AmountOnlyStrategy();
+            case NetAmountStrategy.NAME -> new NetAmountStrategy();
             default -> throw new IllegalArgumentException("알 수 없는 strategy: " + name + " / 사용 가능: " + names());
         };
     }

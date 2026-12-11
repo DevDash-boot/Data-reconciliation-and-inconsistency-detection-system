@@ -7,6 +7,7 @@ import com.example.recon.common.exception.NotFoundException;
 import com.example.recon.matching.ExactMatchStrategy;
 import com.example.recon.matching.MatchingStrategies;
 import com.example.recon.matching.MatchingStrategy;
+import com.example.recon.matching.Period;
 import com.example.recon.matching.ReconciliationEngine;
 import com.example.recon.matching.ReconciliationResult;
 import com.example.recon.matching.Row;
@@ -26,6 +27,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,7 +43,7 @@ import java.util.Map;
  *
  * 두 방식은 같은 process() 를 쓰므로 결과가 같아야 한다. (같은 키는 항상 같은 청크로 가므로 경계 문제가 없다)
  * 멱등성 정책 (#16)
- *  - "동일 Job" = 결제 배치 + 주문 배치 + 전략  (jobKey)
+ *  - "동일 Job" = 결제 배치 + 주문 배치 + 전략 + 대조 기간  (jobKey, 기간이 없으면 앞의 셋)
  *  - 같은 요청이 다시 오면 이미 SUCCESS 인 Job 을 그대로 돌려준다 (reused=true), 새로 계산하지 않는다
  *  - force=true 면 기존 Job 을 SUPERSEDED 로 남기고 새 Job 을 실행한다 (#80, ADR-014)
  *    새 Job 이 성공하면 같은 키·같은 유형의 처리 상태를 이어받고, 실패하면 기존 Job 을 SUCCESS 로 되돌린다
@@ -93,10 +96,12 @@ public class ReconciliationJobService {
         }
         MatchingStrategy strategy = resolveStrategy(request.strategy());
         ExecutionMode mode = resolveMode(request.mode());
+        Period period = resolvePeriod(request.periodFrom(), request.periodTo());
         requireBatch(request.paymentBatchId(), UploadType.PAYMENT);
         requireBatch(request.orderBatchId(), UploadType.ORDER);
 
-        String jobKey = request.paymentBatchId() + ":" + request.orderBatchId() + ":" + strategy.name();
+        String jobKey = request.paymentBatchId() + ":" + request.orderBatchId() + ":" + strategy.name()
+                + (period == null ? "" : ":" + period);
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
 
         // 1) 동일 Job 이 이미 있는지 확인
@@ -126,6 +131,8 @@ public class ReconciliationJobService {
                         .orderBatch(batchRepository.getReferenceById(request.orderBatchId()))
                         .strategy(strategy.name())
                         .jobKey(jobKey)
+                        .periodFrom(period == null ? null : period.from())
+                        .periodTo(period == null ? null : period.to())
                         .build());
                 job.markRunning();
                 if (previous != null) {
@@ -174,20 +181,21 @@ public class ReconciliationJobService {
         long orderBatchId = job.getOrderBatch().getId();
         ReconciliationEngine engine = new ReconciliationEngine(strategy);
         Totals totals = new Totals();
+        Period period = job.getPeriodFrom() == null ? null : new Period(job.getPeriodFrom(), job.getPeriodTo());
 
         if (mode == ExecutionMode.IN_MEMORY) {
             long t0 = System.nanoTime();
             List<Row> rawA = rowLoader.loadPayments(paymentBatchId);
             List<Row> rawB = rowLoader.loadOrders(orderBatchId);
             totals.loadNs += System.nanoTime() - t0;
-            process(jobId, rawA, rawB, engine, totals);
+            process(jobId, rawA, rawB, period, engine, totals);
         } else {
             for (int p = 0; p < partitions; p++) {
                 long t0 = System.nanoTime();
                 List<Row> rawA = rowLoader.loadPayments(paymentBatchId, partitions, p);
                 List<Row> rawB = rowLoader.loadOrders(orderBatchId, partitions, p);
                 totals.loadNs += System.nanoTime() - t0;
-                process(jobId, rawA, rawB, engine, totals);
+                process(jobId, rawA, rawB, period, engine, totals);
                 log.debug("Job #{} 청크 {}/{} 완료 (A {}행, B {}행)", jobId, p + 1, partitions, rawA.size(), rawB.size());
             }
         }
@@ -218,8 +226,18 @@ public class ReconciliationJobService {
     }
 
     /** 범위 규칙 적용 -> 대조 -> 불일치 저장. 두 방식이 공통으로 쓴다. */
-    private void process(long jobId, List<Row> rawA, List<Row> rawB, ReconciliationEngine engine, Totals t) {
+    private void process(long jobId, List<Row> rawA, List<Row> rawB, Period period,
+                         ReconciliationEngine engine, Totals t) {
         long c0 = System.nanoTime();
+        // 기간을 먼저 거른다. 기간 밖 행은 상태와 무관하게 outOfPeriod 로만 센다
+        if (period != null) {
+            Period.Filtered fa = period.filter(rawA);
+            Period.Filtered fb = period.filter(rawB);
+            rawA = fa.rows();
+            rawB = fb.rows();
+            t.outOfPeriodA += fa.outOfPeriod();
+            t.outOfPeriodB += fb.outOfPeriod();
+        }
         ScopeRules.Scoped a = ScopeRules.scopeA(rawA);
         ScopeRules.Scoped b = ScopeRules.scopeB(rawB);
         ReconciliationResult result = engine.reconcile(a.rows(), b.rows());
@@ -286,6 +304,27 @@ public class ReconciliationJobService {
         }
     }
 
+    private Period resolvePeriod(String from, String to) {
+        boolean noFrom = from == null || from.isBlank();
+        boolean noTo = to == null || to.isBlank();
+        if (noFrom && noTo) {
+            return null;
+        }
+        if (noFrom || noTo) {
+            throw new BadRequestException("periodFrom, periodTo 는 함께 지정해야 합니다");
+        }
+        Period period;
+        try {
+            period = new Period(LocalDate.parse(from.trim()), LocalDate.parse(to.trim()));
+        } catch (DateTimeParseException e) {
+            throw new BadRequestException("기간은 yyyy-MM-dd 형식이어야 합니다: " + from + " ~ " + to);
+        }
+        if (period.from().isAfter(period.to())) {
+            throw new BadRequestException("periodFrom 이 periodTo 보다 늦습니다: " + period);
+        }
+        return period;
+    }
+
     private ExecutionMode resolveMode(String requested) {
         String name = (requested == null || requested.isBlank()) ? defaultMode : requested;
         ExecutionMode mode;
@@ -314,9 +353,11 @@ public class ReconciliationJobService {
     private static final class Totals {
         long loadNs, compareNs, saveNs;
         int totalA, totalB, excludedA, excludedB, missingInA, missingInB, duplicate, valueDiff;
+        int outOfPeriodA, outOfPeriodB;
 
         JobSummary toSummary() {
-            return new JobSummary(totalA, totalB, excludedA, excludedB, missingInA, missingInB, duplicate, valueDiff);
+            return new JobSummary(totalA, totalB, excludedA, excludedB, missingInA, missingInB, duplicate, valueDiff,
+                    outOfPeriodA, outOfPeriodB);
         }
     }
 }

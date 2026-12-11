@@ -32,20 +32,23 @@ public class UploadController {
 
     /**
      * curl -F type=PAYMENT -F file=@payments.csv localhost:8080/api/uploads
+     * 같은 파일(+매핑)을 다시 올리면 적재하지 않고 기존 배치를 200, reused=true 로 돌려준다.
+     * 새로 적재하면 201. force=true 면 중복이어도 적재한다 (#79).
      * 헤더가 표준과 다르면 확인한 매핑(표준 → 파일 컬럼, JSON)을 함께 보낸다 (#71):
      * curl -F type=PAYMENT -F file=@pg.csv -F 'mapping={"merchant_uid":"주문번호",...}' localhost:8080/api/uploads
      */
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<UploadResult> upload(@RequestParam("type") String type,
                                                @RequestParam("file") MultipartFile file,
-                                               @RequestParam(value = "mapping", required = false) String mapping)
+                                               @RequestParam(value = "mapping", required = false) String mapping,
+                                               @RequestParam(value = "force", defaultValue = "false") boolean force)
             throws IOException {
         if (file.isEmpty()) {
             throw new BadRequestException("빈 파일입니다");
         }
         UploadResult result = uploadService.upload(parseType(type), file.getOriginalFilename(), file.getInputStream(),
-                parseMapping(mapping));
-        return ResponseEntity.status(HttpStatus.CREATED).body(result);
+                parseMapping(mapping), force);
+        return ResponseEntity.status(result.reused() ? HttpStatus.OK : HttpStatus.CREATED).body(result);
     }
 
     /** 헤더가 표준과 다른 CSV 의 컬럼 매핑 제안. 적재는 하지 않는다. (#71) */

@@ -10,6 +10,8 @@ import java.io.IOException;
 import java.io.Reader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -48,10 +50,10 @@ class ChunkEquivalenceTest {
         List<Row> rawA = new ArrayList<>();
         List<Row> rawB = new ArrayList<>();
         try (Reader r = Files.newBufferedReader(dir.resolve(SampleDataGenerator.PAYMENTS_FILE))) {
-            PaymentCsvMapper.parse(r).valid().forEach(p -> rawA.add(new Row(p.merchantUid(), p.amount(), p.status())));
+            PaymentCsvMapper.parse(r).valid().forEach(p -> rawA.add(new Row(p.merchantUid(), p.amount(), p.status(), p.paidAt())));
         }
         try (Reader r = Files.newBufferedReader(dir.resolve(SampleDataGenerator.ORDERS_FILE))) {
-            OrderCsvMapper.parse(r).valid().forEach(o -> rawB.add(new Row(o.orderNo(), o.totalAmount(), o.status())));
+            OrderCsvMapper.parse(r).valid().forEach(o -> rawB.add(new Row(o.orderNo(), o.totalAmount(), o.status(), o.orderedAt())));
         }
 
         ReconciliationEngine engine = new ReconciliationEngine();
@@ -83,6 +85,44 @@ class ChunkEquivalenceTest {
         assertThat(merged).isEqualTo(whole);
         assertThat(excludedA).isEqualTo(a.excluded());
         assertThat(excludedB).isEqualTo(b.excluded());
+    }
+
+    @Test
+    @DisplayName("대조 기간 지정: 청크별로 거른 결과 == 한 번에 거른 결과 (#77)")
+    void chunkedEqualsInMemoryWithPeriod() {
+        List<Row> rawA = new ArrayList<>();
+        List<Row> rawB = new ArrayList<>();
+        LocalDateTime base = LocalDateTime.of(2026, 1, 1, 0, 0);
+        for (int i = 0; i < 3_000; i++) {
+            LocalDateTime at = base.plusHours(i % 96);
+            rawA.add(new Row("O-" + i, 100, "paid", at));
+            // 7건마다 주문 시각을 하루 뒤로 밀어 기간 경계에서 갈리게 한다
+            rawB.add(new Row("O-" + i, i % 5 == 0 ? 90 : 100, "PAID", i % 7 == 0 ? at.plusDays(1) : at));
+        }
+        Period period = new Period(LocalDate.of(2026, 1, 2), LocalDate.of(2026, 1, 3));
+        ReconciliationEngine engine = new ReconciliationEngine();
+        List<MismatchItem> whole = engine.reconcile(
+                ScopeRules.scopeA(period.filter(rawA).rows()).rows(),
+                ScopeRules.scopeB(period.filter(rawB).rows()).rows()).items();
+
+        int partitions = 8;
+        List<List<Row>> chunksA = emptyChunks(partitions);
+        List<List<Row>> chunksB = emptyChunks(partitions);
+        rawA.forEach(r -> chunksA.get(HashPartitioner.partition(r.key(), partitions)).add(r));
+        rawB.forEach(r -> chunksB.get(HashPartitioner.partition(r.key(), partitions)).add(r));
+        List<MismatchItem> merged = new ArrayList<>();
+        int out = 0;
+        for (int p = 0; p < partitions; p++) {
+            Period.Filtered a = period.filter(chunksA.get(p));
+            Period.Filtered b = period.filter(chunksB.get(p));
+            out += a.outOfPeriod() + b.outOfPeriod();
+            merged.addAll(engine.reconcile(ScopeRules.scopeA(a.rows()).rows(),
+                    ScopeRules.scopeB(b.rows()).rows()).items());
+        }
+        merged.sort(Comparator.comparing(MismatchItem::key));
+
+        assertThat(merged).isNotEmpty().isEqualTo(whole);
+        assertThat(out).isEqualTo(period.filter(rawA).outOfPeriod() + period.filter(rawB).outOfPeriod());
     }
 
     @Test
