@@ -1,7 +1,9 @@
 package com.example.recon.mismatch;
 
 import com.example.recon.common.exception.BadRequestException;
+import com.example.recon.common.exception.ConflictException;
 import com.example.recon.common.exception.NotFoundException;
+import com.example.recon.job.JobStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -10,7 +12,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /** 불일치 처리 상태 변경. 모든 변경은 이력(mismatch_status_history)에 남는다. */
 @Service
@@ -35,6 +40,7 @@ public class MismatchStatusService {
         MismatchReason reason = parseReason(to, reasonCode, memo);
         Mismatch m = mismatchRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("불일치를 찾을 수 없습니다: " + id));
+        requireCurrent(m);
         apply(m, to, memo, reason, actorOrDefault(actor));
         return MismatchResponse.from(m);
     }
@@ -66,6 +72,7 @@ public class MismatchStatusService {
             throw new NotFoundException("불일치를 찾을 수 없습니다: " + missing);
         }
         for (Mismatch m : found) {   // 먼저 전부 검증
+            requireCurrent(m);
             if (!m.getStatus().canTransitionTo(to)) {
                 throw new BadRequestException("#" + m.getId() + " 는 " + m.getStatus() + " -> " + to
                         + " 로 변경할 수 없습니다. 일괄 변경이 취소되었습니다");
@@ -78,6 +85,47 @@ public class MismatchStatusService {
             result.add(MismatchResponse.from(m));
         }
         return result;
+    }
+
+    /**
+     * 재실행한 Job 이 기존 Job 의 처리 상태를 이어받는다. (#80)
+     * 같은 키·같은 유형만 이어받고, 유형이 바뀌었거나 새로 생긴 키는 OPEN 으로 둔다.
+     * 호출하는 쪽의 트랜잭션에 참여한다.
+     */
+    @Transactional
+    public int inherit(Long previousJobId, Long newJobId) {
+        Map<String, Mismatch> handled = mismatchRepository
+                .findByJobIdAndStatusNot(previousJobId, MismatchStatus.OPEN).stream()
+                .collect(Collectors.toMap(Mismatch::getMatchKey, Function.identity()));
+        List<String> keys = new ArrayList<>(handled.keySet());
+        int inherited = 0;
+        for (int from = 0; from < keys.size(); from += MAX_BULK) {
+            List<String> chunk = keys.subList(from, Math.min(from + MAX_BULK, keys.size()));
+            for (Mismatch m : mismatchRepository.findByJobIdAndMatchKeyIn(newJobId, chunk)) {
+                Mismatch previous = handled.get(m.getMatchKey());
+                if (previous == null || previous.getType() != m.getType()) {
+                    continue;
+                }
+                MismatchStatus before = m.getStatus();
+                m.inheritFrom(previous);
+                historyRepository.save(MismatchStatusHistory.builder()
+                        .mismatchId(m.getId()).fromStatus(before).toStatus(m.getStatus())
+                        .changedBy("system").actorType(ActorType.SYSTEM)
+                        .memo("Job #" + previousJobId + " 재실행에서 이어받음")
+                        .reason(previous.getReason())
+                        .build());
+                inherited++;
+            }
+        }
+        return inherited;
+    }
+
+    /** 대체된 Job 의 불일치를 바꾸면 새 Job 에 반영되지 않으므로 막는다. */
+    private static void requireCurrent(Mismatch m) {
+        if (m.getJob().getStatus() == JobStatus.SUPERSEDED) {
+            throw new ConflictException("#" + m.getId() + " 는 재실행으로 대체된 Job #" + m.getJob().getId()
+                    + " 의 불일치라 변경할 수 없습니다");
+        }
     }
 
     @Transactional(readOnly = true)

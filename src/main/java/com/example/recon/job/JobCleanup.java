@@ -5,7 +5,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Job 과 그 결과(불일치, 상태 변경 이력, AI 분석·요약)를 한꺼번에 지운다. (force 재실행용) */
+/** Job 과 그 결과(불일치, 상태 변경 이력, AI 분석·요약)를 한꺼번에 지운다. (삭제 API 전용, #80) */
 @Component
 @RequiredArgsConstructor
 public class JobCleanup {

@@ -54,17 +54,22 @@ public record MismatchGroupKey(String key, String label) {
         names.sort(null);
         List<String> keys = new ArrayList<>();
         List<String> labels = new ArrayList<>();
+        // NET 전략(#78): 원 금액·취소액은 순액 차이의 근거일 뿐이라 그룹을 나누지 않는다
+        if (names.contains("netAmount")) {
+            names.removeAll(List.of("gross", "cancel"));
+        }
         for (String field : names) {
             String a = value(node.path(field).path("a"));
             String b = value(node.path(field).path("b"));
             switch (field) {
-                case "amount" -> {
+                case "amount", "netAmount" -> {
                     String dir = direction(a, b);
-                    keys.add("amount(" + dir + ")");
+                    String name = field.equals("amount") ? "금액" : "순액";
+                    keys.add(field + "(" + dir + ")");
                     labels.add(switch (dir) {
-                        case "a>b" -> "금액 차이 (결제가 큼)";
-                        case "a<b" -> "금액 차이 (주문이 큼)";
-                        default -> "금액 차이";
+                        case "a>b" -> name + " 차이 (결제가 큼)";
+                        case "a<b" -> name + " 차이 (주문이 큼)";
+                        default -> name + " 차이";
                     });
                 }
                 case "status" -> {

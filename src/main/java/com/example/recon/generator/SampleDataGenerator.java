@@ -3,6 +3,7 @@ package com.example.recon.generator;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.Reader;
+import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,6 +20,13 @@ import java.util.Random;
  *  - orders.csv              : B (주문)
  *  - expected.properties     : 유형별 기대 건수
  *  - expected_mismatches.csv : 기대 불일치 목록 (match_key,type)
+ *  - expected-net.properties, expected_mismatches-net.csv : NET 전략의 정답 (partialCancel > 0 일 때만, #78)
+ *
+ * partialCancel > 0 이면 CSV 에 cancel_amount / refund_amount 컬럼이 붙고, 정상 거래 일부를 부분취소로 바꾼다.
+ * 세 가지를 번갈아 만든다.
+ *  1) 주문 금액이 환불 후 금액       : EXACT 는 VALUE_DIFF, NET 은 일치
+ *  2) 주문에 환불액을 따로 기재      : 둘 다 일치
+ *  3) 환불액이 취소액보다 500 적음   : EXACT 는 일치, NET 은 VALUE_DIFF
  *
  * 같은 seed + 같은 설정이면 항상 같은 파일이 만들어진다.
  * 키 형식은 O-0000001 (7자리) 이므로 size 는 9,999,999 이하만 지원한다.
@@ -32,14 +40,22 @@ public final class SampleDataGenerator {
     public static final String ORDERS_FILE = "orders.csv";
     public static final String EXPECTED_FILE = "expected.properties";
     public static final String EXPECTED_MISMATCHES_FILE = "expected_mismatches.csv";
+    public static final String EXPECTED_NET_FILE = "expected-net.properties";
+    public static final String EXPECTED_NET_MISMATCHES_FILE = "expected_mismatches-net.csv";
 
     public record Config(int size, double missingInA, double missingInB, double duplicate,
-                         double valueDiff, double excluded, long seed, Path outDir) {
+                         double valueDiff, double excluded, long seed, Path outDir, double partialCancel) {
+
+        public Config(int size, double missingInA, double missingInB, double duplicate,
+                      double valueDiff, double excluded, long seed, Path outDir) {
+            this(size, missingInA, missingInB, duplicate, valueDiff, excluded, seed, outDir, 0);
+        }
+
         public Config {
             if (size <= 0 || size > 9_999_999) {
                 throw new IllegalArgumentException("size 는 1 ~ 9,999,999 여야 합니다: " + size);
             }
-            for (double r : new double[]{missingInA, missingInB, duplicate, valueDiff, excluded}) {
+            for (double r : new double[]{missingInA, missingInB, duplicate, valueDiff, excluded, partialCancel}) {
                 if (r < 0 || r > 1) {
                     throw new IllegalArgumentException("비율은 0 ~ 1 사이여야 합니다: " + r);
                 }
@@ -100,14 +116,26 @@ public final class SampleDataGenerator {
         }
 
         int[] counters = new int[3]; // 0: totalA, 1: totalB, 2: paymentSeq
+        boolean partial = cfg.partialCancel() > 0;
+        int nPartial = (int) Math.round(cfg.size() * cfg.partialCancel());
+        int done = 0;          // 만든 부분취소 건수
+        int exactOnly = 0;     // 1) 번 유형 (EXACT 만 불일치)
+        int netOnly = 0;       // 3) 번 유형 (NET 만 불일치)
+        Random cancelRnd = new Random(cfg.seed() + 1);   // 기존 난수 순서를 바꾸지 않는다
 
         try (BufferedWriter wa = Files.newBufferedWriter(cfg.outDir().resolve(PAYMENTS_FILE), StandardCharsets.UTF_8);
              BufferedWriter wb = Files.newBufferedWriter(cfg.outDir().resolve(ORDERS_FILE), StandardCharsets.UTF_8);
-             BufferedWriter we = Files.newBufferedWriter(cfg.outDir().resolve(EXPECTED_MISMATCHES_FILE), StandardCharsets.UTF_8)) {
+             BufferedWriter we = Files.newBufferedWriter(cfg.outDir().resolve(EXPECTED_MISMATCHES_FILE), StandardCharsets.UTF_8);
+             // 부분취소가 없으면 NET 정답 파일은 만들지 않고 버린다
+             BufferedWriter wn = partial
+                     ? Files.newBufferedWriter(cfg.outDir().resolve(EXPECTED_NET_MISMATCHES_FILE), StandardCharsets.UTF_8)
+                     : new BufferedWriter(Writer.nullWriter())) {
 
-            wa.write("payment_id,merchant_uid,amount,status,paid_at\n");
-            wb.write("order_no,total_amount,status,ordered_at\n");
+            wa.write("payment_id,merchant_uid,amount,status,paid_at" + (partial ? ",cancel_amount" : "") + "\n");
+            wb.write("order_no,total_amount,status,ordered_at" + (partial ? ",refund_amount" : "") + "\n");
             we.write("match_key,type\n");
+            wn.write("match_key,type\n");
+            String zero = partial ? ",0" : "";
 
             for (int i = 0; i < cfg.size(); i++) {
                 String key = "O-" + pad(i + 1, 7);
@@ -119,38 +147,61 @@ public final class SampleDataGenerator {
 
                 switch (scenarios[i]) {
                     case NORMAL -> {
-                        writeA(wa, counters, key, amount, aStatus, ts);
-                        writeB(wb, counters, key, amount, bStatus, ts);
+                        if (done < nPartial && !cancelled) {
+                            long cancel = 500L * (1 + cancelRnd.nextInt((int) (amount / 500) - 1));
+                            long total = amount;
+                            long refund = cancel;
+                            switch (done % 3) {
+                                case 0 -> {
+                                    total = amount - cancel;
+                                    refund = 0;
+                                    exactOnly++;
+                                    we.write(key + ",VALUE_DIFF\n");
+                                }
+                                case 2 -> {
+                                    refund = cancel - 500;
+                                    netOnly++;
+                                    wn.write(key + ",VALUE_DIFF\n");
+                                }
+                                default -> { }
+                            }
+                            writeA(wa, counters, key, amount, "partial_cancelled", ts, "," + cancel);
+                            writeB(wb, counters, key, total, bStatus, ts, "," + refund);
+                            done++;
+                        } else {
+                            writeA(wa, counters, key, amount, aStatus, ts, zero);
+                            writeB(wb, counters, key, amount, bStatus, ts, zero);
+                        }
                     }
                     case MISSING_IN_A -> {
-                        writeB(wb, counters, key, amount, bStatus, ts);
-                        we.write(key + ",MISSING_IN_A\n");
+                        writeB(wb, counters, key, amount, bStatus, ts, zero);
+                        expect(we, wn, key + ",MISSING_IN_A\n");
                     }
                     case MISSING_IN_B -> {
-                        writeA(wa, counters, key, amount, aStatus, ts);
-                        we.write(key + ",MISSING_IN_B\n");
+                        writeA(wa, counters, key, amount, aStatus, ts, zero);
+                        expect(we, wn, key + ",MISSING_IN_B\n");
                     }
                     case DUPLICATE -> {
                         if (rnd.nextBoolean()) {   // A 에 2건
-                            writeA(wa, counters, key, amount, aStatus, ts);
-                            writeA(wa, counters, key, amount, aStatus, ts);
-                            writeB(wb, counters, key, amount, bStatus, ts);
+                            writeA(wa, counters, key, amount, aStatus, ts, zero);
+                            writeA(wa, counters, key, amount, aStatus, ts, zero);
+                            writeB(wb, counters, key, amount, bStatus, ts, zero);
                         } else {                   // B 에 2건
-                            writeA(wa, counters, key, amount, aStatus, ts);
-                            writeB(wb, counters, key, amount, bStatus, ts);
-                            writeB(wb, counters, key, amount, bStatus, ts);
+                            writeA(wa, counters, key, amount, aStatus, ts, zero);
+                            writeB(wb, counters, key, amount, bStatus, ts, zero);
+                            writeB(wb, counters, key, amount, bStatus, ts, zero);
                         }
-                        we.write(key + ",DUPLICATE\n");
+                        expect(we, wn, key + ",DUPLICATE\n");
                     }
                     case VALUE_DIFF -> {
                         if (rnd.nextBoolean()) {   // 금액 불일치
-                            writeA(wa, counters, key, amount, aStatus, ts);
-                            writeB(wb, counters, key, amount - 500, bStatus, ts);
+                            writeA(wa, counters, key, amount, aStatus, ts, zero);
+                            writeB(wb, counters, key, amount - 500, bStatus, ts, zero);
                         } else {                   // 상태 불일치
-                            writeA(wa, counters, key, amount, "paid", ts);
-                            writeB(wb, counters, key, amount, "CANCELED", ts);
+                            writeA(wa, counters, key, amount, "paid", ts, zero);
+                            writeB(wb, counters, key, amount, "CANCELED", ts, zero);
                         }
-                        we.write(key + ",VALUE_DIFF\n");
+                        expect(we, wn, key + ",VALUE_DIFF\n");
                     }
                 }
             }
@@ -158,21 +209,29 @@ public final class SampleDataGenerator {
             // 대조 범위 밖 행 (결제 ready/failed, 주문 PENDING) : 불일치로 잡히면 안 된다
             for (int j = 1; j <= nExcluded; j++) {
                 String ts = BASE_TIME.plusSeconds(j).format(TS);
-                writeA(wa, counters, "X-A-" + pad(j, 7), 1000, (j % 2 == 0) ? "ready" : "failed", ts);
-                writeB(wb, counters, "X-B-" + pad(j, 7), 1000, "PENDING", ts);
+                writeA(wa, counters, "X-A-" + pad(j, 7), 1000, (j % 2 == 0) ? "ready" : "failed", ts, zero);
+                writeB(wb, counters, "X-B-" + pad(j, 7), 1000, "PENDING", ts, zero);
             }
         }
 
         Expected expected = new Expected(counters[0], counters[1], nExcluded, nExcluded,
-                nMissA, nMissB, nDup, nDiff);
-        writeExpected(cfg, expected);
+                nMissA, nMissB, nDup, nDiff + exactOnly);
+        writeExpected(cfg, EXPECTED_FILE, expected);
+        if (partial) {
+            writeExpected(cfg, EXPECTED_NET_FILE, new Expected(counters[0], counters[1], nExcluded, nExcluded,
+                    nMissA, nMissB, nDup, nDiff + netOnly));
+        }
         return expected;
     }
 
     /** 이전에 생성된 expected.properties 를 읽는다. */
     public static Expected readExpected(Path dir) throws IOException {
+        return readExpected(dir, EXPECTED_FILE);
+    }
+
+    public static Expected readExpected(Path dir, String fileName) throws IOException {
         Properties p = new Properties();
-        try (Reader r = Files.newBufferedReader(dir.resolve(EXPECTED_FILE), StandardCharsets.UTF_8)) {
+        try (Reader r = Files.newBufferedReader(dir.resolve(fileName), StandardCharsets.UTF_8)) {
             p.load(r);
         }
         return new Expected(
@@ -186,7 +245,7 @@ public final class SampleDataGenerator {
                 Integer.parseInt(p.getProperty("value_diff")));
     }
 
-    private static void writeExpected(Config cfg, Expected e) throws IOException {
+    private static void writeExpected(Config cfg, String fileName, Expected e) throws IOException {
         String body = "size=" + cfg.size() + "\n"
                 + "seed=" + cfg.seed() + "\n"
                 + "total_a=" + e.totalA() + "\n"
@@ -199,7 +258,7 @@ public final class SampleDataGenerator {
                 + "missing_in_b=" + e.missingInB() + "\n"
                 + "duplicate=" + e.duplicate() + "\n"
                 + "value_diff=" + e.valueDiff() + "\n";
-        Files.writeString(cfg.outDir().resolve(EXPECTED_FILE), body, StandardCharsets.UTF_8);
+        Files.writeString(cfg.outDir().resolve(fileName), body, StandardCharsets.UTF_8);
     }
 
     private static int assign(Scenario[] arr, int from, int count, Scenario s) {
@@ -209,17 +268,23 @@ public final class SampleDataGenerator {
         return from + count;
     }
 
-    private static void writeA(BufferedWriter w, int[] c, String key, long amount, String status, String ts)
-            throws IOException {
+    private static void writeA(BufferedWriter w, int[] c, String key, long amount, String status, String ts,
+                               String extra) throws IOException {
         c[2]++;
-        w.write("imp_" + pad(c[2], 8) + "," + key + "," + amount + "," + status + "," + ts + "\n");
+        w.write("imp_" + pad(c[2], 8) + "," + key + "," + amount + "," + status + "," + ts + extra + "\n");
         c[0]++;
     }
 
-    private static void writeB(BufferedWriter w, int[] c, String key, long amount, String status, String ts)
-            throws IOException {
-        w.write(key + "," + amount + "," + status + "," + ts + "\n");
+    private static void writeB(BufferedWriter w, int[] c, String key, long amount, String status, String ts,
+                               String extra) throws IOException {
+        w.write(key + "," + amount + "," + status + "," + ts + extra + "\n");
         c[1]++;
+    }
+
+    /** 두 전략의 정답이 같은 불일치 */
+    private static void expect(BufferedWriter exact, BufferedWriter net, String line) throws IOException {
+        exact.write(line);
+        net.write(line);
     }
 
     private static String pad(int n, int width) {

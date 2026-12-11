@@ -17,9 +17,15 @@ public final class ColumnMapping {
 
     /** 매핑의 문제 목록. 비어 있으면 쓸 수 있는 매핑이다. */
     public static List<String> problems(List<String> standard, List<String> fileHeader, Map<String, String> mapping) {
+        return problems(standard, List.of(), fileHeader, mapping);
+    }
+
+    /** optional 컬럼은 매핑하지 않아도 된다 (#78) */
+    public static List<String> problems(List<String> standard, List<String> optional, List<String> fileHeader,
+                                        Map<String, String> mapping) {
         List<String> problems = new ArrayList<>();
         for (String key : mapping.keySet()) {
-            if (!standard.contains(key)) {
+            if (!standard.contains(key) && !optional.contains(key)) {
                 problems.add("알 수 없는 표준 컬럼입니다: " + key);
             }
         }
@@ -29,7 +35,9 @@ public final class ColumnMapping {
             problems.add("매핑에 빠진 필수 컬럼: " + missing);
         }
         Set<String> used = new HashSet<>();
-        for (String col : standard) {
+        List<String> all = new ArrayList<>(standard);
+        all.addAll(optional);
+        for (String col : all) {
             String fileCol = mapping.get(col);
             if (fileCol == null || fileCol.isBlank()) {
                 continue;
@@ -49,13 +57,22 @@ public final class ColumnMapping {
 
     /** 표준 컬럼 순서대로 파일 컬럼의 위치. 문제가 있으면 파일 전체를 거부한다. */
     static int[] resolve(List<String> standard, List<String> fileHeader, Map<String, String> mapping) {
-        List<String> problems = problems(standard, fileHeader, mapping);
+        return resolve(standard, List.of(), fileHeader, mapping);
+    }
+
+    /** 매핑하지 않은 선택 컬럼의 위치는 -1 */
+    static int[] resolve(List<String> standard, List<String> optional, List<String> fileHeader,
+                         Map<String, String> mapping) {
+        List<String> problems = problems(standard, optional, fileHeader, mapping);
         if (!problems.isEmpty()) {
             throw new InvalidCsvException("컬럼 매핑이 올바르지 않습니다: " + String.join(" / ", problems));
         }
-        int[] idx = new int[standard.size()];
-        for (int i = 0; i < standard.size(); i++) {
-            idx[i] = fileHeader.indexOf(mapping.get(standard.get(i)));
+        List<String> all = new ArrayList<>(standard);
+        all.addAll(optional);
+        int[] idx = new int[all.size()];
+        for (int i = 0; i < all.size(); i++) {
+            String fileCol = mapping.get(all.get(i));
+            idx[i] = fileCol == null || fileCol.isBlank() ? -1 : fileHeader.indexOf(fileCol);
         }
         return idx;
     }

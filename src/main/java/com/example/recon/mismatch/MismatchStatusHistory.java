@@ -19,7 +19,7 @@ import java.time.LocalDateTime;
 
 /**
  * 상태 변경 이력. mismatch_id 는 FK 로 걸지 않고 값만 가진다.
- * (Job 을 다시 계산하며 불일치를 지울 때 이력을 함께 지우기 쉽도록. JobCleanup 참고)
+ * (Job 을 삭제할 때 이력을 함께 지우기 쉽도록. JobCleanup 참고)
  */
 @Entity
 @Table(name = "mismatch_status_history", indexes = {
@@ -54,14 +54,19 @@ public class MismatchStatusHistory {
     @Column(length = 20)
     private MismatchReason reason;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "actor_type", nullable = false, length = 10)
+    private ActorType actorType;
+
     @CreationTimestamp
     @Column(name = "changed_at", nullable = false, updatable = false)
     private LocalDateTime changedAt;
 
     @Builder
     public MismatchStatusHistory(Long mismatchId, MismatchStatus fromStatus, MismatchStatus toStatus,
-                                 String changedBy, String memo, MismatchReason reason) {
+                                 String changedBy, String memo, MismatchReason reason, ActorType actorType) {
         this.reason = reason;
+        this.actorType = actorType == null ? ActorType.USER : actorType;
         this.mismatchId = mismatchId;
         this.fromStatus = fromStatus;
         this.toStatus = toStatus;

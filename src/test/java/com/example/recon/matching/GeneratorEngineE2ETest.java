@@ -40,11 +40,11 @@ class GeneratorEngineE2ETest {
 
         List<Row> rawA = new ArrayList<>();
         for (PaymentRecord p : pay.valid()) {
-            rawA.add(new Row(p.merchantUid(), p.amount(), p.status()));
+            rawA.add(new Row(p.merchantUid(), p.amount(), p.status(), p.cancelAmount()));
         }
         List<Row> rawB = new ArrayList<>();
         for (OrderRecord o : ord.valid()) {
-            rawB.add(new Row(o.orderNo(), o.totalAmount(), o.status()));
+            rawB.add(new Row(o.orderNo(), o.totalAmount(), o.status(), o.refundAmount()));
         }
         ScopeRules.Scoped a = ScopeRules.scopeA(rawA);
         ScopeRules.Scoped b = ScopeRules.scopeB(rawB);
@@ -89,6 +89,31 @@ class GeneratorEngineE2ETest {
             actualLines.add(it.key() + "," + it.type().name());
         }
         assertThat(actualLines).isEqualTo(expectedLines);
+    }
+
+    @Test
+    @DisplayName("부분취소 데이터: EXACT 와 NET 이 각자의 정답과 키·유형까지 100% 일치한다 (#78)")
+    void partialCancelMatchesBothExpected() throws IOException {
+        Path dir = Files.createTempDirectory("recon-e2e-");
+        SampleDataGenerator.generate(
+                new SampleDataGenerator.Config(5000, 0.02, 0.02, 0.01, 0.03, 0.02, 42L, dir, 0.06));
+
+        assertThat(lines(run(dir, new ExactMatchStrategy())))
+                .isEqualTo(Files.readAllLines(dir.resolve(SampleDataGenerator.EXPECTED_MISMATCHES_FILE)));
+        ReconciliationResult net = run(dir, new NetAmountStrategy());
+        assertThat(lines(net))
+                .isEqualTo(Files.readAllLines(dir.resolve(SampleDataGenerator.EXPECTED_NET_MISMATCHES_FILE)));
+        SampleDataGenerator.Expected expected =
+                SampleDataGenerator.readExpected(dir, SampleDataGenerator.EXPECTED_NET_FILE);
+        // 원래 VALUE_DIFF 150 + 부분취소 300 건 중 세 번째 유형 100 건
+        assertThat(net.count(MismatchType.VALUE_DIFF)).isEqualTo(expected.valueDiff()).isEqualTo(250);
+    }
+
+    private static List<String> lines(ReconciliationResult result) {
+        List<String> lines = new ArrayList<>();
+        lines.add("match_key,type");
+        result.items().forEach(it -> lines.add(it.key() + "," + it.type().name()));
+        return lines;
     }
 
     @Test

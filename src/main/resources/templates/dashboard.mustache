@@ -65,13 +65,13 @@
 
 <h6>최근 대조 Job</h6>
 <table class="table table-sm">
-  <thead><tr><th>Job</th><th>상태</th><th>전략</th><th>A</th><th>B</th><th>불일치</th><th></th></tr></thead>
+  <thead><tr><th>Job</th><th>상태</th><th>전략</th><th>기간</th><th>A</th><th>B</th><th>불일치</th><th></th></tr></thead>
   <tbody>
   {{#jobs}}
-    <tr><td>#{{id}}</td><td>{{status}}</td><td>{{strategy}}</td><td>{{totalA}}</td><td>{{totalB}}</td><td>{{mismatches}}</td>
+    <tr><td>#{{id}}</td><td>{{status}}</td><td>{{strategy}}</td><td>{{period}}</td><td>{{totalA}}</td><td>{{totalB}}</td><td>{{mismatches}}</td>
         <td><a href="/mismatches?jobId={{id}}">보기</a> · <a href="/jobs/{{id}}/groups">그룹</a></td></tr>
   {{/jobs}}
-  {{^hasJobs}}<tr><td colspan="7" class="text-muted text-center">아직 실행된 Job 이 없습니다</td></tr>{{/hasJobs}}
+  {{^hasJobs}}<tr><td colspan="8" class="text-muted text-center">아직 실행된 Job 이 없습니다</td></tr>{{/hasJobs}}
   </tbody>
 </table>
 

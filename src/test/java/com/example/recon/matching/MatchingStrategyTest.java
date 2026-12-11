@@ -92,6 +92,6 @@ class MatchingStrategyTest {
     @DisplayName("전략 이름은 앞뒤 공백과 대소문자를 무시하고, 사용 가능한 이름 목록을 제공한다")
     void lookupIgnoresCaseAndSpaces() {
         assertThat(MatchingStrategies.of("  amount_only ").name()).isEqualTo("AMOUNT_ONLY");
-        assertThat(MatchingStrategies.names()).containsExactly("EXACT", "AMOUNT_ONLY");
+        assertThat(MatchingStrategies.names()).containsExactly("EXACT", "AMOUNT_ONLY", "NET");
     }
 }

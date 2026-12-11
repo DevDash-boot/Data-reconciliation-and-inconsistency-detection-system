@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -53,5 +54,29 @@ class UploadServiceTests {
         UploadResult result = uploadService.upload(UploadType.ORDER, "o.csv", bytes(csv));
 
         assertThat(orderRepository.countByBatchId(result.batchId())).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("같은 파일을 다시 올리면 같은 배치를 돌려주고, 유형·매핑·force 가 다르면 새로 적재한다 (#79)")
+    void duplicateUpload() {
+        String csv = "payment_id,merchant_uid,amount,status,paid_at\n"
+                + "imp_1,O-1,30000,paid,2026-11-01T10:00:00\n";
+
+        UploadResult first = uploadService.upload(UploadType.PAYMENT, "p.csv", bytes(csv));
+        UploadResult again = uploadService.upload(UploadType.PAYMENT, "renamed.csv", bytes(csv));
+
+        assertThat(first.reused()).isFalse();
+        assertThat(again.reused()).isTrue();
+        assertThat(again.batchId()).isEqualTo(first.batchId());
+        assertThat(paymentRepository.countByBatchId(first.batchId())).isEqualTo(1);
+
+        Map<String, String> mapping = Map.of("payment_id", "payment_id", "merchant_uid", "merchant_uid",
+                "amount", "amount", "status", "status", "paid_at", "paid_at");
+        UploadResult mapped = uploadService.upload(UploadType.PAYMENT, "p.csv", bytes(csv), mapping);
+        assertThat(mapped.batchId()).isNotEqualTo(first.batchId());
+
+        UploadResult forced = uploadService.upload(UploadType.PAYMENT, "p.csv", bytes(csv), null, true);
+        assertThat(forced.reused()).isFalse();
+        assertThat(batchRepository.findById(forced.batchId()).orElseThrow().getContentHash()).isNull();
     }
 }

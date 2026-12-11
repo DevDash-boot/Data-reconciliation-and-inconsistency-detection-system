@@ -33,7 +33,14 @@ public class DashboardService {
     private final ReconciliationJobService jobService;
 
     public DashboardSummary summary(Long jobId) {
-        String where = (jobId == null) ? "" : " WHERE job_id = ?";
+        return summary(jobId, false);
+    }
+
+    /** 전체 집계는 기본으로 대체된 Job 을 뺀다 (#80). jobId 를 지정하면 그 Job 은 그대로 집계한다. */
+    public DashboardSummary summary(Long jobId, boolean includeSuperseded) {
+        String where = jobId != null ? " WHERE job_id = ?"
+                : includeSuperseded ? ""
+                : " WHERE job_id NOT IN (SELECT id FROM reconciliation_job WHERE status = 'SUPERSEDED')";
         Object[] args = (jobId == null) ? new Object[0] : new Object[]{jobId};
 
         Map<String, Long> byType = zeroed(MismatchType.values());
@@ -58,7 +65,7 @@ public class DashboardService {
         Collections.reverse(daily);   // 차트는 오래된 날짜부터
 
         long total = byStatus.values().stream().mapToLong(Long::longValue).sum();
-        List<JobResponse> recent = jobService.list().stream().limit(RECENT_JOBS).toList();
+        List<JobResponse> recent = jobService.list(includeSuperseded).stream().limit(RECENT_JOBS).toList();
         return new DashboardSummary(jobId, total, byType, byStatus, daily, recent, ignoredByReason);
     }
 

@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * CSV 컬럼 매핑 제안. (#71, ADR-009)
@@ -35,6 +36,7 @@ public class CsvMappingService {
 
     public CsvMappingSuggestion suggest(UploadType type, InputStream in) {
         List<String> standard = type == UploadType.PAYMENT ? PaymentCsvMapper.HEADER : OrderCsvMapper.HEADER;
+        List<String> optional = optional(type);
         List<String> header;
         List<List<String>> rows = new ArrayList<>();
         try (BufferedReader br = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
@@ -46,8 +48,8 @@ public class CsvMappingService {
                 line = line.substring(1);
             }
             header = parse(line).stream().map(String::trim).toList();
-            if (header.equals(standard)) {
-                return new CsvMappingSuggestion(type, standard, header, true, false, identity(standard), List.of(), List.of());
+            if (CsvTable.isStandard(header, standard, optional)) {
+                return new CsvMappingSuggestion(type, standard, header, true, false, identity(header), List.of(), List.of());
             }
             if (!aiClient.isEnabled()) {
                 throw new AiUnavailableException();
@@ -84,7 +86,8 @@ public class CsvMappingService {
             }
             String std = m.standardColumn().trim();
             String file = m.fileColumn() == null ? "" : m.fileColumn().trim();
-            if (!standard.contains(std) || mapping.containsKey(std) || file.isEmpty()) {
+            if (!(standard.contains(std) || optional(type).contains(std))
+                    || mapping.containsKey(std) || file.isEmpty()) {
                 continue;
             }
             if (!header.contains(file)) {
@@ -101,8 +104,13 @@ public class CsvMappingService {
         }
         // 표준 순서로 정렬
         Map<String, String> ordered = new LinkedHashMap<>();
-        standard.stream().filter(mapping::containsKey).forEach(c -> ordered.put(c, mapping.get(c)));
+        Stream.concat(standard.stream(), optional(type).stream())
+                .filter(mapping::containsKey).forEach(c -> ordered.put(c, mapping.get(c)));
         return new CsvMappingSuggestion(type, standard, header, false, true, ordered, missing, List.copyOf(warnings));
+    }
+
+    private static List<String> optional(UploadType type) {
+        return type == UploadType.PAYMENT ? PaymentCsvMapper.OPTIONAL : OrderCsvMapper.OPTIONAL;
     }
 
     private static List<String> parse(String headerLine) {
