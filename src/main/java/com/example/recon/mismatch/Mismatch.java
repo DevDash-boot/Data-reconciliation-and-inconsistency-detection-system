@@ -69,6 +69,10 @@ public class Mismatch {
     @Column(name = "tentative_reason", length = 20)
     private String tentativeReason;
 
+    /** 같은 범위에서 이 키가 처음 불일치로 잡힌 Job (#84). 이어 보지 않는 Job 은 null */
+    @Column(name = "first_seen_job_id")
+    private Long firstSeenJobId;
+
     // ---- 처리 정보 (#19 에서 사용) ----
     @Column(name = "resolved_by", length = 50)
     private String resolvedBy;
@@ -88,6 +92,10 @@ public class Mismatch {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    void firstSeenIn(Long jobId) {
+        this.firstSeenJobId = jobId;
+    }
+
     /** 재실행으로 대체된 불일치의 처리 정보를 그대로 가져온다. 처리자·처리 시각은 원래 사람의 것이다. (#80) */
     void inheritFrom(Mismatch previous) {
         this.status = previous.status;
@@ -95,6 +103,7 @@ public class Mismatch {
         this.resolvedAt = previous.resolvedAt;
         this.memo = previous.memo;
         this.reason = previous.reason;
+        this.firstSeenJobId = previous.firstSeenJobId;
     }
 
     @Builder

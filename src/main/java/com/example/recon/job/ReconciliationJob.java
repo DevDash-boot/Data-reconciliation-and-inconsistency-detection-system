@@ -119,6 +119,10 @@ public class ReconciliationJob {
     @Column(name = "out_of_period_b", nullable = false)
     private int outOfPeriodB;
 
+    /** 이어 보는 범위: 전략 + 기간 (#84). 기간 없는 Job 은 null (이어 보지 않음) */
+    @Column(name = "scope_key", length = 100)
+    private String scopeKey;
+
     @Column(name = "error_message", length = 1000)
     private String errorMessage;
 
@@ -133,6 +137,7 @@ public class ReconciliationJob {
         this.graceMinutes = graceMinutes;
         this.periodFrom = periodFrom;
         this.periodTo = periodTo;
+        this.scopeKey = periodFrom == null ? null : strategy + ":" + periodFrom + "~" + periodTo;
         this.paymentBatch = paymentBatch;
         this.orderBatch = orderBatch;
         this.strategy = strategy;

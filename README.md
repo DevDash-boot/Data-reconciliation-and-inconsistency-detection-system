@@ -180,6 +180,7 @@ ollama pull qwen2.5:7b        # https://ollama.com 설치 후 (약 4.7GB)
 | GET | `/api/uploads` | USER | 업로드 이력 |
 | POST | `/api/jobs` | ADMIN | 대조 실행 (`strategy`, `mode`, `force`, `periodFrom`, `periodTo`, `graceMinutes`) — 새로 실행 201, 재사용 200. 기간은 `yyyy-MM-dd` 양 끝 포함(둘 다 지정), 비우면 배치 전체. `graceMinutes`(0~1440, 기본 0)는 기간과 함께 지정하며, 기간 앞뒤로 그만큼 넓게 읽고 키의 가장 이른 시각이 기간 안인 키만 보고. 기간 끝에서 유예 안쪽의 짝 없는 건은 보류(`tentative`, 사유 `CUTOFF`) |
 | GET | `/api/jobs`, `/api/jobs/{id}` | USER | Job 조회. 목록은 대체된(`SUPERSEDED`) Job 제외, `includeSuperseded=true` 로 포함 (`/api/mismatches`, `/api/dashboard/summary` 도 같음) |
+| POST | `/api/jobs/{id}/carry-over` | ADMIN | 같은 범위(전략 + 기간)의 직전 성공 Job 과 비교해 해소·이어받기를 다시 실행 (몇 번 불러도 같음) |
 | DELETE | `/api/jobs/{id}?confirm={id}` | ADMIN | Job 과 불일치·처리 이력 삭제 |
 | GET | `/api/mismatches` | USER | 불일치 목록 (`jobId,type,status,keyword,from,to,tentative,page,size` — from/to 는 발견일 `yyyy-MM-dd`, `tentative` 는 `false`(기본, 확정 건만)·`true`(보류만)·`all`) |
 | GET | `/api/mismatches/{id}`, `/{id}/history` | USER | 상세, 상태 변경 이력 |
@@ -197,6 +198,15 @@ ollama pull qwen2.5:7b        # https://ollama.com 설치 후 (약 4.7GB)
 | GET | `/api/jobs/{id}/mismatch-groups` | USER | OPEN 불일치의 규칙 그룹 + 저장된 AI 이름 |
 | POST | `/api/jobs/{id}/mismatch-groups/ai-labels` | ADMIN | 그룹에 AI 이름 붙이기 (`refresh`) |
 | GET | `/api/jobs/{id}/mismatch-groups/ids?key=` | USER | 그룹의 OPEN id (일괄 변경용, 최대 1000, `truncated`) |
+
+### 불일치 연속 추적과 자동 해소
+
+기간을 지정한 Job 이 성공하면 같은 범위(전략 + 기간)의 직전 성공 Job 과 자동으로 비교한다. 대체된 Job 은 후보에서 뺀다.
+
+- 직전 `OPEN` 인데 이번에 없는 키는 `RESOLVED` (`system:auto`, "Job #N 에서 해소")
+- 직전 `IGNORED`/`RESOLVED` 이고 이번에도 같은 키·같은 유형이면 같은 상태와 사유를 이어받는다
+- 응답의 `firstSeenJobId` 는 그 키가 처음 잡힌 Job 이다
+- 비교에 실패해도 Job 결과는 그대로이고, `carry-over` API 로 다시 돌릴 수 있다. 기간 없는 Job 은 대상이 아니다
 
 ### 알림과 운영 지표
 
