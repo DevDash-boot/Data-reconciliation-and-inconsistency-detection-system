@@ -20,6 +20,7 @@ import java.util.List;
 public class ReconciliationJobController {
 
     private final ReconciliationJobService jobService;
+    private final CarryOverService carryOverService;
 
     /**
      * 새로 실행하면 201, 이미 있는 결과를 재사용하면 200 (응답의 reused=true).
@@ -43,6 +44,12 @@ public class ReconciliationJobController {
     }
 
     /** ADMIN 전용. 결과와 처리 이력까지 지운다: DELETE /api/jobs/5?confirm=5 */
+    /** 직전 같은 범위 Job 의 해소·이어받기를 다시 돌린다. 몇 번 불러도 결과가 같다. (#84) */
+    @PostMapping("/{id}/carry-over")
+    public CarryOverResult carryOver(@PathVariable Long id) {
+        return carryOverService.carryOver(id);
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id, @RequestParam(required = false) Long confirm) {
         jobService.delete(id, confirm);

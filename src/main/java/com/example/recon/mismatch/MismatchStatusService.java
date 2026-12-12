@@ -94,6 +94,12 @@ public class MismatchStatusService {
      */
     @Transactional
     public int inherit(Long previousJobId, Long newJobId) {
+        return inherit(previousJobId, newJobId, "Job #" + previousJobId + " 재실행에서 이어받음");
+    }
+
+    /** 이미 처리됐거나 이력이 있는 불일치(사람이 다시 연 건 포함)는 건드리지 않아 몇 번 불러도 같다. */
+    @Transactional
+    public int inherit(Long previousJobId, Long newJobId, String memo) {
         Map<String, Mismatch> handled = mismatchRepository
                 .findByJobIdAndStatusNot(previousJobId, MismatchStatus.OPEN).stream()
                 .collect(Collectors.toMap(Mismatch::getMatchKey, Function.identity()));
@@ -103,7 +109,8 @@ public class MismatchStatusService {
             List<String> chunk = keys.subList(from, Math.min(from + MAX_BULK, keys.size()));
             for (Mismatch m : mismatchRepository.findByJobIdAndMatchKeyIn(newJobId, chunk)) {
                 Mismatch previous = handled.get(m.getMatchKey());
-                if (previous == null || previous.getType() != m.getType()) {
+                if (previous == null || previous.getType() != m.getType()
+                        || m.getStatus() != MismatchStatus.OPEN || historyRepository.existsByMismatchId(m.getId())) {
                     continue;
                 }
                 MismatchStatus before = m.getStatus();
@@ -111,13 +118,57 @@ public class MismatchStatusService {
                 historyRepository.save(MismatchStatusHistory.builder()
                         .mismatchId(m.getId()).fromStatus(before).toStatus(m.getStatus())
                         .changedBy("system").actorType(ActorType.SYSTEM)
-                        .memo("Job #" + previousJobId + " 재실행에서 이어받음")
-                        .reason(previous.getReason())
+                        .memo(memo).reason(previous.getReason())
                         .build());
                 inherited++;
             }
         }
         return inherited;
+    }
+
+    /**
+     * 직전 Job 의 OPEN 불일치 중 이번 Job 에 같은 키가 없는 것을 RESOLVED 로 닫는다. (#84)
+     * 호출하는 쪽의 트랜잭션에 참여하므로 중간에 실패하면 하나도 바뀌지 않는다.
+     */
+    @Transactional
+    public int resolveGone(Long previousJobId, Long currentJobId) {
+        Set<String> present = mismatchRepository.findByJobId(currentJobId).stream()
+                .map(Mismatch::getMatchKey).collect(Collectors.toSet());
+        int resolved = 0;
+        for (Mismatch m : mismatchRepository.findByJobIdAndStatusNot(previousJobId, MismatchStatus.RESOLVED)) {
+            if (m.getStatus() != MismatchStatus.OPEN || present.contains(m.getMatchKey())) {
+                continue;
+            }
+            // 자동 해소한 것을 사람이 다시 열었으면 건드리지 않는다 (몇 번 불러도 같게)
+            if (historyRepository.existsByMismatchIdAndActorTypeAndToStatus(
+                    m.getId(), ActorType.SYSTEM, MismatchStatus.RESOLVED)) {
+                continue;
+            }
+            String memo = "Job #" + currentJobId + " 에서 해소";
+            m.changeStatus(MismatchStatus.RESOLVED, "system:auto", memo, null);
+            historyRepository.save(MismatchStatusHistory.builder()
+                    .mismatchId(m.getId()).fromStatus(MismatchStatus.OPEN).toStatus(MismatchStatus.RESOLVED)
+                    .changedBy("system:auto").actorType(ActorType.SYSTEM).memo(memo)
+                    .build());
+            resolved++;
+        }
+        return resolved;
+    }
+
+    /** 같은 키가 직전 Job 에도 있었으면 처음 발견한 Job 을 이어 적고, 없으면 이번 Job 을 적는다. (#84) */
+    @Transactional
+    public void markFirstSeen(Long previousJobId, Long currentJobId) {
+        Map<String, Mismatch> before = previousJobId == null ? Map.of()
+                : mismatchRepository.findByJobId(previousJobId).stream()
+                .collect(Collectors.toMap(Mismatch::getMatchKey, Function.identity()));
+        for (Mismatch m : mismatchRepository.findByJobId(currentJobId)) {
+            Mismatch p = before.get(m.getMatchKey());
+            if (p != null) {
+                m.firstSeenIn(p.getFirstSeenJobId() == null ? previousJobId : p.getFirstSeenJobId());
+            } else if (m.getFirstSeenJobId() == null) {   // 재실행에서 이어받은 값은 남긴다
+                m.firstSeenIn(currentJobId);
+            }
+        }
     }
 
     /** 대체된 Job 의 불일치를 바꾸면 새 Job 에 반영되지 않으므로 막는다. */
