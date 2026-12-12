@@ -62,7 +62,7 @@ public class ReconMetrics {
     }
 
     private double openCount() {
-        Long n = jdbc.queryForObject("SELECT COUNT(*) FROM mismatch WHERE status = 'OPEN' "
+        Long n = jdbc.queryForObject("SELECT COUNT(*) FROM mismatch WHERE status = 'OPEN' AND tentative = FALSE "
                 + "AND job_id NOT IN (SELECT id FROM reconciliation_job WHERE status = 'SUPERSEDED')", Long.class);
         return n == null ? 0 : n;
     }

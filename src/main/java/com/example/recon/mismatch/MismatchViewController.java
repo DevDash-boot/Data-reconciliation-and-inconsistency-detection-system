@@ -37,6 +37,7 @@ public class MismatchViewController {
                        @RequestParam(required = false) String keyword,
                        @RequestParam(required = false) String from,
                        @RequestParam(required = false) String to,
+                       @RequestParam(required = false) String tentative,
                        @RequestParam(defaultValue = "0") int page,
                        @RequestParam(defaultValue = "20") int size,
                        Model model) {
@@ -45,7 +46,8 @@ public class MismatchViewController {
         LocalDate fromDate = MismatchQueryService.parseDate("from", from);
         LocalDate toDate = MismatchQueryService.parseDate("to", to);
         PageResult<MismatchResponse> result = queryService.search(
-                new MismatchSearchCriteria(jobId, typeFilter, statusFilter, keyword, fromDate, toDate), page, size);
+                new MismatchSearchCriteria(jobId, typeFilter, statusFilter, keyword, fromDate, toDate, false,
+                        MismatchQueryService.parseTentative(tentative)), page, size);
 
         List<Map<String, Object>> rows = new ArrayList<>();
         for (MismatchResponse m : result.content()) {
@@ -56,6 +58,7 @@ public class MismatchViewController {
             row.put("type", m.type().name());
             row.put("status", m.status().name());
             row.put("createdAt", String.valueOf(m.createdAt()).replace('T', ' '));
+            row.put("tentative", m.tentative());
             rows.add(row);
         }
 
@@ -65,8 +68,13 @@ public class MismatchViewController {
                 + (statusFilter != null ? "&status=" + statusFilter.name() : "")
                 + (keyword != null && !keyword.isBlank() ? "&keyword=" + URLEncoder.encode(keyword, StandardCharsets.UTF_8) : "")
                 + (fromDate != null ? "&from=" + fromDate : "")
-                + (toDate != null ? "&to=" + toDate : "");
+                + (toDate != null ? "&to=" + toDate : "")
+                + (tentative != null && !tentative.isBlank()
+                        ? "&tentative=" + URLEncoder.encode(tentative, StandardCharsets.UTF_8) : "");
 
+        Boolean tentativeFilter = MismatchQueryService.parseTentative(tentative);
+        model.addAttribute("tentativeOnly", Boolean.TRUE.equals(tentativeFilter));
+        model.addAttribute("tentativeAll", tentativeFilter == null);
         model.addAttribute("rows", rows);
         model.addAttribute("hasRows", !rows.isEmpty());
         model.addAttribute("jobId", jobId == null ? "" : jobId);   // Mustache 는 null 값을 싫어하므로 빈 문자열

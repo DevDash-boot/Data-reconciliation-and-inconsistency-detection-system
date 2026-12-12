@@ -109,6 +109,10 @@ public class ReconciliationJob {
     @Column(name = "period_to")
     private LocalDate periodTo;
 
+    /** 날짜 경계 유예(분) (#83) */
+    @Column(name = "grace_minutes", nullable = false)
+    private int graceMinutes;
+
     @Column(name = "out_of_period_a", nullable = false)
     private int outOfPeriodA;
 
@@ -125,7 +129,8 @@ public class ReconciliationJob {
     @Builder
     public ReconciliationJob(UploadBatch paymentBatch, UploadBatch orderBatch,
                              String strategy, String jobKey,
-                             LocalDate periodFrom, LocalDate periodTo) {
+                             LocalDate periodFrom, LocalDate periodTo, int graceMinutes) {
+        this.graceMinutes = graceMinutes;
         this.periodFrom = periodFrom;
         this.periodTo = periodTo;
         this.paymentBatch = paymentBatch;

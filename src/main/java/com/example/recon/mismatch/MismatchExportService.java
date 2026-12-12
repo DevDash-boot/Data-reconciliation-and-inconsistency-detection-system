@@ -65,6 +65,10 @@ public class MismatchExportService {
             args.add(c.keyword().trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
             args.add("\\");
         }
+        if (c.tentative() != null) {
+            sql.append(" AND tentative = ?");
+            args.add(c.tentative());
+        }
         appendRange(sql, args, "created_at", c.from(), c.to());
         sql.append(" ORDER BY id DESC");
 

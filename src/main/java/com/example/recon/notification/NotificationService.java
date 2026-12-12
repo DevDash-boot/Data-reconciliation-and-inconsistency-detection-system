@@ -60,9 +60,10 @@ public class NotificationService {
 
     /** OPEN 건수가 임계치 이상이거나, 같은 전략의 직전 성공(대체 포함) Job 보다 지정 비율 이상 늘었을 때 */
     private void checkSpike(long jobId) {
-        long open = count("SELECT COUNT(*) FROM mismatch WHERE job_id = ? AND status = 'OPEN'", jobId);
+        long open = count("SELECT COUNT(*) FROM mismatch WHERE job_id = ? AND status = 'OPEN' AND tentative = FALSE", jobId);
         List<Long> previous = jdbc.queryForList(
                 "SELECT p.missing_in_a_count + p.missing_in_b_count + p.duplicate_count + p.value_diff_count "
+                        + "- (SELECT COUNT(*) FROM mismatch t WHERE t.job_id = p.id AND t.tentative = TRUE) "
                         + "FROM reconciliation_job p JOIN reconciliation_job c ON c.id = ? "
                         + "WHERE p.id < c.id AND p.strategy = c.strategy AND p.status IN ('SUCCESS', 'SUPERSEDED') "
                         + "ORDER BY p.id DESC LIMIT 1", Long.class, jobId);

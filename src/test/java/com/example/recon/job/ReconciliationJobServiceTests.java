@@ -174,4 +174,24 @@ class ReconciliationJobServiceTests {
                 assertThat(mismatchRepository.findByJobId(jobId)).isEmpty();
             });
     }
+
+    @Test
+    @DisplayName("graceMinutes: 기간 끝의 짝 없는 건은 보류로 저장되고, 기간 없이 쓰면 거절한다 (#83)")
+    void graceMarksTentative() {
+        Long a = uploadService.upload(com.example.recon.upload.UploadType.PAYMENT, "a.csv",
+                com.example.recon.support.TestCsv.stream(com.example.recon.support.TestCsv.payments(
+                        "imp_1,O-1,100,paid,2026-11-01T23:50:00")), null, true).batchId();
+        Long b = uploadService.upload(com.example.recon.upload.UploadType.ORDER, "b.csv",
+                com.example.recon.support.TestCsv.stream(com.example.recon.support.TestCsv.orders(
+                        "O-2,100,PAID,2026-11-01T12:00:00")), null, true).batchId();
+
+        JobResponse job = jobService.run(new JobRequest(a, b, null, null, null, "2026-11-01", "2026-11-01", 30));
+
+        assertThat(job.graceMinutes()).isEqualTo(30);
+        assertThat(jdbc.queryForList("SELECT match_key FROM mismatch WHERE job_id = ? AND tentative = TRUE",
+                String.class, job.id())).containsExactly("O-1");
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> jobService.run(new JobRequest(a, b, null, null, null, null, null, 30)))
+                .isInstanceOf(com.example.recon.common.exception.BadRequestException.class);
+    }
 }

@@ -38,9 +38,10 @@ public class DashboardService {
 
     /** 전체 집계는 기본으로 대체된 Job 을 뺀다 (#80). jobId 를 지정하면 그 Job 은 그대로 집계한다. */
     public DashboardSummary summary(Long jobId, boolean includeSuperseded) {
-        String where = jobId != null ? " WHERE job_id = ?"
-                : includeSuperseded ? ""
+        String scope = jobId != null ? " WHERE job_id = ?"
+                : includeSuperseded ? " WHERE 1 = 1"
                 : " WHERE job_id NOT IN (SELECT id FROM reconciliation_job WHERE status = 'SUPERSEDED')";
+        String where = scope + " AND tentative = FALSE";
         Object[] args = (jobId == null) ? new Object[0] : new Object[]{jobId};
 
         Map<String, Long> byType = zeroed(MismatchType.values());
@@ -52,7 +53,7 @@ public class DashboardService {
                 (RowCallbackHandler) rs -> byStatus.put(rs.getString(1), rs.getLong(2)), args);
 
         Map<String, Long> ignoredByReason = zeroed(MismatchReason.values());
-        String and = where.isEmpty() ? " WHERE " : where + " AND ";
+        String and = where + " AND ";
         jdbc.query("SELECT reason, COUNT(*) FROM mismatch" + and + "status = 'IGNORED' AND reason IS NOT NULL "
                         + "GROUP BY reason",
                 (RowCallbackHandler) rs -> ignoredByReason.put(rs.getString(1), rs.getLong(2)), args);
@@ -65,8 +66,11 @@ public class DashboardService {
         Collections.reverse(daily);   // 차트는 오래된 날짜부터
 
         long total = byStatus.values().stream().mapToLong(Long::longValue).sum();
+        Long tentative = jdbc.queryForObject("SELECT COUNT(*) FROM mismatch" + scope + " AND tentative = TRUE",
+                Long.class, args);
         List<JobResponse> recent = jobService.list(includeSuperseded).stream().limit(RECENT_JOBS).toList();
-        return new DashboardSummary(jobId, total, byType, byStatus, daily, recent, ignoredByReason);
+        return new DashboardSummary(jobId, total, byType, byStatus, daily, recent, ignoredByReason,
+                tentative == null ? 0 : tentative);
     }
 
     private static Map<String, Long> zeroed(Enum<?>[] values) {

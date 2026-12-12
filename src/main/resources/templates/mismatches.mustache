@@ -29,6 +29,13 @@
     </select>
   </div>
   <div class="col-auto">
+    <select class="form-select" name="tentative" title="보류(날짜 경계) 건">
+      <option value="">확정 건만</option>
+      <option value="true" {{#tentativeOnly}}selected{{/tentativeOnly}}>보류만</option>
+      <option value="all" {{#tentativeAll}}selected{{/tentativeAll}}>보류 포함</option>
+    </select>
+  </div>
+  <div class="col-auto">
     <input class="form-control" type="text" name="keyword" placeholder="키 앞부분 (예: O-00)" value="{{keyword}}">
   </div>
   <div class="col-auto">
@@ -48,7 +55,7 @@
       <td><a href="/mismatches/{{id}}">{{id}}</a></td>
       <td>{{jobId}}</td>
       <td>{{matchKey}}</td>
-      <td><span class="badge text-bg-secondary">{{type}}</span></td>
+      <td><span class="badge text-bg-secondary">{{type}}</span>{{#tentative}} <span class="badge text-bg-warning">보류</span>{{/tentative}}</td>
       <td><span class="badge text-bg-light border">{{status}}</span></td>
       <td>{{createdAt}}</td>
     </tr>

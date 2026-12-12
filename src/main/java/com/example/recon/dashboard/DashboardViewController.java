@@ -34,6 +34,7 @@ public class DashboardViewController {
 
         model.addAttribute("jobId", jobId == null ? "" : jobId);
         model.addAttribute("total", s.total());
+        model.addAttribute("tentative", s.tentative());
         model.addAttribute("scopeLabel", jobId == null ? "전체 Job" : "Job #" + jobId);
         model.addAttribute("typeLabelsJson", strings(s.byType().keySet()));
         model.addAttribute("typeValuesJson", numbers(s.byType().values()));

@@ -109,6 +109,36 @@ class GeneratorEngineE2ETest {
         assertThat(net.count(MismatchType.VALUE_DIFF)).isEqualTo(expected.valueDiff()).isEqualTo(250);
     }
 
+    @Test
+    @DisplayName("경계 데이터: 유예를 주면 기대 건수·보류 건수와 일치한다 (#83)")
+    void cutoffMatchesExpected() throws IOException {
+        Path dir = Files.createTempDirectory("recon-e2e-");
+        SampleDataGenerator.generate(
+                new SampleDataGenerator.Config(3000, 0.02, 0.02, 0.01, 0.03, 0.02, 42L, dir, 0, 0.03));
+        List<Row> a;
+        List<Row> b;
+        try (Reader r = Files.newBufferedReader(dir.resolve(SampleDataGenerator.PAYMENTS_FILE))) {
+            a = PaymentCsvMapper.parse(r).valid().stream()
+                    .map(p -> new Row(p.merchantUid(), p.amount(), p.status(), p.paidAt())).toList();
+        }
+        try (Reader r = Files.newBufferedReader(dir.resolve(SampleDataGenerator.ORDERS_FILE))) {
+            b = OrderCsvMapper.parse(r).valid().stream()
+                    .map(o -> new Row(o.orderNo(), o.totalAmount(), o.status(), o.orderedAt())).toList();
+        }
+        SampleDataGenerator.Expected expected = SampleDataGenerator.readExpected(dir);
+        GraceWindow window = new GraceWindow(new Period(java.time.LocalDate.of(2026, 11, 1),
+                SampleDataGenerator.CUTOFF_TO), SampleDataGenerator.CUTOFF_GRACE_MINUTES);
+        GraceWindow.Scoped s = window.apply(a, b);
+        ReconciliationResult result = window.mark(new ReconciliationEngine().reconcile(s.a().rows(), s.b().rows()), s);
+
+        assertThat(result.count(MismatchType.MISSING_IN_A)).isEqualTo(expected.missingInA());
+        assertThat(result.count(MismatchType.MISSING_IN_B)).isEqualTo(expected.missingInB());
+        assertThat(result.count(MismatchType.DUPLICATE)).isEqualTo(expected.duplicate());
+        assertThat(result.count(MismatchType.VALUE_DIFF)).isEqualTo(expected.valueDiff());
+        assertThat(result.items().stream().filter(MismatchItem::tentative).count())
+                .isEqualTo(expected.tentative()).isEqualTo(60);
+    }
+
     private static List<String> lines(ReconciliationResult result) {
         List<String> lines = new ArrayList<>();
         lines.add("match_key,type");

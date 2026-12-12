@@ -71,7 +71,7 @@ jacocoTestReport {
 // ./gradlew generateSample -Psize=100000 -PoutDir=data/100k -Pseed=42
 tasks.register('generateSample', JavaExec) {
     group = 'recon'
-    description = '샘플 데이터 생성 (옵션: -Psize -PmissingA -PmissingB -Pduplicate -PvalueDiff -Pexcluded -PpartialCancelRate -Pseed -PoutDir)'
+    description = '샘플 데이터 생성 (옵션: -Psize -PmissingA -PmissingB -Pduplicate -PvalueDiff -Pexcluded -PpartialCancelRate -PcutoffRate -Pseed -PoutDir)'
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'com.example.recon.generator.SampleDataGeneratorMain'
     def opts = []
@@ -82,6 +82,9 @@ tasks.register('generateSample', JavaExec) {
     }
     if (project.hasProperty('partialCancelRate')) {
         opts << "--partial-cancel-rate=${project.property('partialCancelRate')}".toString()
+    }
+    if (project.hasProperty('cutoffRate')) {
+        opts << "--cutoff-rate=${project.property('cutoffRate')}".toString()
     }
     args = opts
 }

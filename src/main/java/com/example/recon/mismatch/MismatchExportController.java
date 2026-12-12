@@ -33,13 +33,15 @@ public class MismatchExportController {
                                                             @RequestParam(required = false) String keyword,
                                                             @RequestParam(required = false) String from,
                                                             @RequestParam(required = false) String to,
+                                                            @RequestParam(required = false) String tentative,
                                                             Principal principal) {
         MismatchSearchCriteria criteria = new MismatchSearchCriteria(id,
                 MismatchQueryService.parseEnum(MismatchType.class, type),
                 MismatchQueryService.parseEnum(MismatchStatus.class, status),
                 keyword,
                 MismatchQueryService.parseDate("from", from),
-                MismatchQueryService.parseDate("to", to));
+                MismatchQueryService.parseDate("to", to),
+                false, MismatchQueryService.parseTentative(tentative));
         MismatchExportService.requireRange(criteria.from(), criteria.to());
         exportService.requireJob(id);
         String user = principal == null ? "anonymous" : principal.getName();
