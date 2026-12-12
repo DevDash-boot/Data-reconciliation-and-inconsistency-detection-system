@@ -30,6 +30,7 @@ public class MismatchController {
                                                @RequestParam(required = false) String from,
                                                @RequestParam(required = false) String to,
                                                @RequestParam(defaultValue = "false") boolean includeSuperseded,
+                                               @RequestParam(required = false) String tentative,
                                                @RequestParam(defaultValue = "0") int page,
                                                @RequestParam(defaultValue = "20") int size) {
         MismatchSearchCriteria criteria = new MismatchSearchCriteria(jobId,
@@ -38,7 +39,8 @@ public class MismatchController {
                 keyword,
                 MismatchQueryService.parseDate("from", from),
                 MismatchQueryService.parseDate("to", to),
-                includeSuperseded);
+                includeSuperseded,
+                MismatchQueryService.parseTentative(tentative));
         return queryService.search(criteria, page, size);
     }
 

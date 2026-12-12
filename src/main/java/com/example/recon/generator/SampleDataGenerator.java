@@ -43,8 +43,16 @@ public final class SampleDataGenerator {
     public static final String EXPECTED_NET_FILE = "expected-net.properties";
     public static final String EXPECTED_NET_MISMATCHES_FILE = "expected_mismatches-net.csv";
 
+    public static final java.time.LocalDate CUTOFF_TO = java.time.LocalDate.of(2026, 11, 30);
+    public static final int CUTOFF_GRACE_MINUTES = 30;
+
     public record Config(int size, double missingInA, double missingInB, double duplicate,
-                         double valueDiff, double excluded, long seed, Path outDir, double partialCancel) {
+                         double valueDiff, double excluded, long seed, Path outDir, double partialCancel, double cutoff) {
+
+        public Config(int size, double missingInA, double missingInB, double duplicate,
+                      double valueDiff, double excluded, long seed, Path outDir, double partialCancel) {
+            this(size, missingInA, missingInB, duplicate, valueDiff, excluded, seed, outDir, partialCancel, 0);
+        }
 
         public Config(int size, double missingInA, double missingInB, double duplicate,
                       double valueDiff, double excluded, long seed, Path outDir) {
@@ -55,7 +63,7 @@ public final class SampleDataGenerator {
             if (size <= 0 || size > 9_999_999) {
                 throw new IllegalArgumentException("size 는 1 ~ 9,999,999 여야 합니다: " + size);
             }
-            for (double r : new double[]{missingInA, missingInB, duplicate, valueDiff, excluded, partialCancel}) {
+            for (double r : new double[]{missingInA, missingInB, duplicate, valueDiff, excluded, partialCancel, cutoff}) {
                 if (r < 0 || r > 1) {
                     throw new IllegalArgumentException("비율은 0 ~ 1 사이여야 합니다: " + r);
                 }
@@ -75,7 +83,11 @@ public final class SampleDataGenerator {
 
     /** 생성 결과의 기대값 */
     public record Expected(int totalA, int totalB, int excludedA, int excludedB,
-                           int missingInA, int missingInB, int duplicate, int valueDiff) {
+                           int missingInA, int missingInB, int duplicate, int valueDiff, int tentative) {
+        public Expected(int totalA, int totalB, int excludedA, int excludedB,
+                        int missingInA, int missingInB, int duplicate, int valueDiff) {
+            this(totalA, totalB, excludedA, excludedB, missingInA, missingInB, duplicate, valueDiff, 0);
+        }
         public int inScopeA() { return totalA - excludedA; }
         public int inScopeB() { return totalB - excludedB; }
         public int totalMismatches() { return missingInA + missingInB + duplicate + valueDiff; }
@@ -121,6 +133,9 @@ public final class SampleDataGenerator {
         int done = 0;          // 만든 부분취소 건수
         int exactOnly = 0;     // 1) 번 유형 (EXACT 만 불일치)
         int netOnly = 0;       // 3) 번 유형 (NET 만 불일치)
+        int nCutoff = (int) Math.round(cfg.size() * cfg.cutoff());
+        int cutoffMissingA = 0;
+        int cutoffMissingB = 0;
         Random cancelRnd = new Random(cfg.seed() + 1);   // 기존 난수 순서를 바꾸지 않는다
 
         try (BufferedWriter wa = Files.newBufferedWriter(cfg.outDir().resolve(PAYMENTS_FILE), StandardCharsets.UTF_8);
@@ -206,6 +221,29 @@ public final class SampleDataGenerator {
                 }
             }
 
+            // 경계 근처 행: 3개 중 1) 자정을 넘는 정상 거래 2) 결제만 3) 주문만
+            String late = CUTOFF_TO.atTime(23, 59).format(TS);
+            String next = CUTOFF_TO.plusDays(1).atTime(0, 1).format(TS);
+            for (int j = 0; j < nCutoff; j++) {
+                String key = "C-" + pad(j + 1, 7);
+                switch (j % 3) {
+                    case 0 -> {
+                        writeB(wb, counters, key, 1000, "PAID", late, zero);
+                        writeA(wa, counters, key, 1000, "paid", next, zero);
+                    }
+                    case 1 -> {
+                        writeA(wa, counters, key, 1000, "paid", late, zero);
+                        expect(we, wn, key + ",MISSING_IN_B\n");
+                        cutoffMissingB++;
+                    }
+                    default -> {
+                        writeB(wb, counters, key, 1000, "PAID", late, zero);
+                        expect(we, wn, key + ",MISSING_IN_A\n");
+                        cutoffMissingA++;
+                    }
+                }
+            }
+
             // 대조 범위 밖 행 (결제 ready/failed, 주문 PENDING) : 불일치로 잡히면 안 된다
             for (int j = 1; j <= nExcluded; j++) {
                 String ts = BASE_TIME.plusSeconds(j).format(TS);
@@ -214,12 +252,14 @@ public final class SampleDataGenerator {
             }
         }
 
+        // 날짜 경계 행 (#83): 대조 기간 2026-11-01 ~ CUTOFF_TO, 유예 CUTOFF_GRACE_MINUTES 분으로 대조할 때의 정답
+        int tentative = cutoffMissingA + cutoffMissingB;
         Expected expected = new Expected(counters[0], counters[1], nExcluded, nExcluded,
-                nMissA, nMissB, nDup, nDiff + exactOnly);
+                nMissA + cutoffMissingA, nMissB + cutoffMissingB, nDup, nDiff + exactOnly, tentative);
         writeExpected(cfg, EXPECTED_FILE, expected);
         if (partial) {
             writeExpected(cfg, EXPECTED_NET_FILE, new Expected(counters[0], counters[1], nExcluded, nExcluded,
-                    nMissA, nMissB, nDup, nDiff + netOnly));
+                    nMissA + cutoffMissingA, nMissB + cutoffMissingB, nDup, nDiff + netOnly, tentative));
         }
         return expected;
     }
@@ -242,7 +282,8 @@ public final class SampleDataGenerator {
                 Integer.parseInt(p.getProperty("missing_in_a")),
                 Integer.parseInt(p.getProperty("missing_in_b")),
                 Integer.parseInt(p.getProperty("duplicate")),
-                Integer.parseInt(p.getProperty("value_diff")));
+                Integer.parseInt(p.getProperty("value_diff")),
+                Integer.parseInt(p.getProperty("tentative", "0")));
     }
 
     private static void writeExpected(Config cfg, String fileName, Expected e) throws IOException {
@@ -257,7 +298,8 @@ public final class SampleDataGenerator {
                 + "missing_in_a=" + e.missingInA() + "\n"
                 + "missing_in_b=" + e.missingInB() + "\n"
                 + "duplicate=" + e.duplicate() + "\n"
-                + "value_diff=" + e.valueDiff() + "\n";
+                + "value_diff=" + e.valueDiff() + "\n"
+                + (cfg.cutoff() > 0 ? "tentative=" + e.tentative() + "\n" : "");
         Files.writeString(cfg.outDir().resolve(fileName), body, StandardCharsets.UTF_8);
     }
 

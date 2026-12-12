@@ -62,6 +62,13 @@ public class Mismatch {
     @Column(name = "diff_detail", length = 2000)
     private String diffDetail;
 
+    /** 상대편 데이터가 아직 안 들어왔을 수 있는 건 (#83) */
+    @Column(nullable = false)
+    private boolean tentative;
+
+    @Column(name = "tentative_reason", length = 20)
+    private String tentativeReason;
+
     // ---- 처리 정보 (#19 에서 사용) ----
     @Column(name = "resolved_by", length = 50)
     private String resolvedBy;

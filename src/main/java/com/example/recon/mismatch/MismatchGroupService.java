@@ -142,7 +142,7 @@ public class MismatchGroupService {
     }
 
     private void scan(Long jobId, RowVisitor visitor) {
-        jdbc.query("SELECT id, type, diff_detail FROM mismatch WHERE job_id = ? AND status = 'OPEN' ORDER BY id",
+        jdbc.query("SELECT id, type, diff_detail FROM mismatch WHERE job_id = ? AND status = 'OPEN' AND tentative = FALSE ORDER BY id",
                 (RowCallbackHandler) rs -> visitor.visit(rs.getLong(1), MismatchType.valueOf(rs.getString(2)),
                         rs.getString(3)),
                 jobId);

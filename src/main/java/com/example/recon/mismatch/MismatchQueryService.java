@@ -51,6 +51,20 @@ public class MismatchQueryService {
     }
 
     /** 쿼리 파라미터 문자열(yyyy-MM-dd)을 날짜로 바꾼다. 비어 있으면 null (조건 없음). */
+    /** 보류 필터: 비우면 false(확정 건만), true 는 보류 건만, all 은 전부 (null) */
+    public static Boolean parseTentative(String value) {
+        if (value == null || value.isBlank() || "false".equalsIgnoreCase(value.trim())) {
+            return Boolean.FALSE;
+        }
+        if ("true".equalsIgnoreCase(value.trim())) {
+            return Boolean.TRUE;
+        }
+        if ("all".equalsIgnoreCase(value.trim())) {
+            return null;
+        }
+        throw new BadRequestException("tentative 는 true, false, all 중 하나여야 합니다: " + value);
+    }
+
     public static LocalDate parseDate(String name, String value) {
         if (value == null || value.isBlank()) {
             return null;

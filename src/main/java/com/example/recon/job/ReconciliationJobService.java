@@ -5,6 +5,7 @@ import com.example.recon.common.exception.ConflictException;
 import com.example.recon.common.exception.JobFailedException;
 import com.example.recon.common.exception.NotFoundException;
 import com.example.recon.matching.ExactMatchStrategy;
+import com.example.recon.matching.GraceWindow;
 import com.example.recon.matching.MatchingStrategies;
 import com.example.recon.matching.MatchingStrategy;
 import com.example.recon.matching.Period;
@@ -97,11 +98,19 @@ public class ReconciliationJobService {
         MatchingStrategy strategy = resolveStrategy(request.strategy());
         ExecutionMode mode = resolveMode(request.mode());
         Period period = resolvePeriod(request.periodFrom(), request.periodTo());
+        int grace = request.graceMinutes() == null ? 0 : request.graceMinutes();
+        if (grace < 0 || grace > 1440) {
+            throw new BadRequestException("graceMinutes 는 0 ~ 1440 이어야 합니다: " + grace);
+        }
+        if (grace > 0 && period == null) {
+            throw new BadRequestException("graceMinutes 는 periodFrom, periodTo 와 함께 지정해야 합니다");
+        }
         requireBatch(request.paymentBatchId(), UploadType.PAYMENT);
         requireBatch(request.orderBatchId(), UploadType.ORDER);
 
         String jobKey = request.paymentBatchId() + ":" + request.orderBatchId() + ":" + strategy.name()
-                + (period == null ? "" : ":" + period);
+                + (period == null ? "" : ":" + period)
+                + (grace == 0 ? "" : "+g" + grace);
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
 
         // 1) 동일 Job 이 이미 있는지 확인
@@ -133,6 +142,7 @@ public class ReconciliationJobService {
                         .jobKey(jobKey)
                         .periodFrom(period == null ? null : period.from())
                         .periodTo(period == null ? null : period.to())
+                        .graceMinutes(grace)
                         .build());
                 job.markRunning();
                 if (previous != null) {
@@ -183,20 +193,21 @@ public class ReconciliationJobService {
         ReconciliationEngine engine = new ReconciliationEngine(strategy);
         Totals totals = new Totals();
         Period period = job.getPeriodFrom() == null ? null : new Period(job.getPeriodFrom(), job.getPeriodTo());
+        GraceWindow window = period == null ? null : new GraceWindow(period, job.getGraceMinutes());
 
         if (mode == ExecutionMode.IN_MEMORY) {
             long t0 = System.nanoTime();
             List<Row> rawA = rowLoader.loadPayments(paymentBatchId);
             List<Row> rawB = rowLoader.loadOrders(orderBatchId);
             totals.loadNs += System.nanoTime() - t0;
-            process(jobId, rawA, rawB, period, engine, totals);
+            process(jobId, rawA, rawB, window, engine, totals);
         } else {
             for (int p = 0; p < partitions; p++) {
                 long t0 = System.nanoTime();
                 List<Row> rawA = rowLoader.loadPayments(paymentBatchId, partitions, p);
                 List<Row> rawB = rowLoader.loadOrders(orderBatchId, partitions, p);
                 totals.loadNs += System.nanoTime() - t0;
-                process(jobId, rawA, rawB, period, engine, totals);
+                process(jobId, rawA, rawB, window, engine, totals);
                 log.debug("Job #{} 청크 {}/{} 완료 (A {}행, B {}행)", jobId, p + 1, partitions, rawA.size(), rawB.size());
             }
         }
@@ -227,21 +238,27 @@ public class ReconciliationJobService {
     }
 
     /** 범위 규칙 적용 -> 대조 -> 불일치 저장. 두 방식이 공통으로 쓴다. */
-    private void process(long jobId, List<Row> rawA, List<Row> rawB, Period period,
+    private void process(long jobId, List<Row> rawA, List<Row> rawB, GraceWindow window,
                          ReconciliationEngine engine, Totals t) {
         long c0 = System.nanoTime();
-        // 기간을 먼저 거른다. 기간 밖 행은 상태와 무관하게 outOfPeriod 로만 센다
-        if (period != null) {
-            Period.Filtered fa = period.filter(rawA);
-            Period.Filtered fb = period.filter(rawB);
-            rawA = fa.rows();
-            rawB = fb.rows();
-            t.outOfPeriodA += fa.outOfPeriod();
-            t.outOfPeriodB += fb.outOfPeriod();
+        // 기간(+유예)을 먼저 거른다. 보고하지 않는 행은 outOfPeriod 로만 센다
+        GraceWindow.Scoped windowed = null;
+        ScopeRules.Scoped a;
+        ScopeRules.Scoped b;
+        if (window != null) {
+            windowed = window.apply(rawA, rawB);
+            a = windowed.a();
+            b = windowed.b();
+            t.outOfPeriodA += windowed.outOfPeriodA();
+            t.outOfPeriodB += windowed.outOfPeriodB();
+        } else {
+            a = ScopeRules.scopeA(rawA);
+            b = ScopeRules.scopeB(rawB);
         }
-        ScopeRules.Scoped a = ScopeRules.scopeA(rawA);
-        ScopeRules.Scoped b = ScopeRules.scopeB(rawB);
         ReconciliationResult result = engine.reconcile(a.rows(), b.rows());
+        if (window != null) {
+            result = window.mark(result, windowed);
+        }
         long c1 = System.nanoTime();
         mismatchWriter.insertAll(jobId, result.items());
         long c2 = System.nanoTime();

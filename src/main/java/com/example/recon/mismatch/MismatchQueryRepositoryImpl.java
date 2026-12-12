@@ -53,6 +53,9 @@ public class MismatchQueryRepositoryImpl implements MismatchQueryRepository {
         if (c.jobId() == null && !c.includeSuperseded()) {
             list.add(cb.notEqual(root.get("job").get("status"), JobStatus.SUPERSEDED));
         }
+        if (c.tentative() != null) {
+            list.add(cb.equal(root.get("tentative"), c.tentative()));
+        }
         if (c.type() != null) {
             list.add(cb.equal(root.get("type"), c.type()));
         }

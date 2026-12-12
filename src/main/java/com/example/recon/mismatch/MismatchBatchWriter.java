@@ -14,7 +14,8 @@ import java.util.List;
 public class MismatchBatchWriter {
 
     private static final String SQL =
-            "INSERT INTO mismatch (job_id, match_key, type, status, diff_detail, created_at) VALUES (?, ?, ?, ?, ?, ?)";
+            "INSERT INTO mismatch (job_id, match_key, type, status, diff_detail, created_at, tentative, tentative_reason) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
 
     private final JdbcTemplate jdbc;
     private final int batchSize;
@@ -33,6 +34,8 @@ public class MismatchBatchWriter {
             ps.setString(4, MismatchStatus.OPEN.name());
             ps.setString(5, it.detail());
             ps.setTimestamp(6, now);
+            ps.setBoolean(7, it.tentative());
+            ps.setString(8, it.tentativeReason());
         });
     }
 }

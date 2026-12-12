@@ -33,7 +33,8 @@ public final class SampleDataGeneratorMain {
                 Double.parseDouble(opts.getOrDefault("excluded", String.valueOf(d.excluded()))),
                 Long.parseLong(opts.getOrDefault("seed", String.valueOf(d.seed()))),
                 Path.of(opts.getOrDefault("outDir", "data/sample")),
-                Double.parseDouble(opts.getOrDefault("partial-cancel-rate", "0")));
+                Double.parseDouble(opts.getOrDefault("partial-cancel-rate", "0")),
+                Double.parseDouble(opts.getOrDefault("cutoff-rate", "0")));
 
         SampleDataGenerator.Expected e = SampleDataGenerator.generate(cfg);
         System.out.println("생성 완료: " + cfg.outDir().toAbsolutePath());

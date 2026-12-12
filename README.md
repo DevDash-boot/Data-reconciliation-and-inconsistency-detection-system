@@ -178,16 +178,16 @@ ollama pull qwen2.5:7b        # https://ollama.com 설치 후 (약 4.7GB)
 | POST | `/api/uploads` | ADMIN | CSV 업로드 (`type=PAYMENT\|ORDER`, `file`, 헤더가 다르면 `mapping` JSON). 새로 적재 201, 같은 파일·매핑이면 기존 배치 200(`reused`). `force=true` 면 중복도 적재 |
 | POST | `/api/uploads/mapping-suggestion` | ADMIN | AI 컬럼 매핑 제안 (`type`, `file`). 적재하지 않음. 헤더가 표준이면 AI 를 부르지 않음 |
 | GET | `/api/uploads` | USER | 업로드 이력 |
-| POST | `/api/jobs` | ADMIN | 대조 실행 (`strategy`, `mode`, `force`, `periodFrom`, `periodTo`) — 새로 실행 201, 재사용 200. 기간은 `yyyy-MM-dd` 양 끝 포함(둘 다 지정), 비우면 배치 전체 |
+| POST | `/api/jobs` | ADMIN | 대조 실행 (`strategy`, `mode`, `force`, `periodFrom`, `periodTo`, `graceMinutes`) — 새로 실행 201, 재사용 200. 기간은 `yyyy-MM-dd` 양 끝 포함(둘 다 지정), 비우면 배치 전체. `graceMinutes`(0~1440, 기본 0)는 기간과 함께 지정하며, 기간 앞뒤로 그만큼 넓게 읽고 키의 가장 이른 시각이 기간 안인 키만 보고. 기간 끝에서 유예 안쪽의 짝 없는 건은 보류(`tentative`, 사유 `CUTOFF`) |
 | GET | `/api/jobs`, `/api/jobs/{id}` | USER | Job 조회. 목록은 대체된(`SUPERSEDED`) Job 제외, `includeSuperseded=true` 로 포함 (`/api/mismatches`, `/api/dashboard/summary` 도 같음) |
 | DELETE | `/api/jobs/{id}?confirm={id}` | ADMIN | Job 과 불일치·처리 이력 삭제 |
-| GET | `/api/mismatches` | USER | 불일치 목록 (`jobId,type,status,keyword,from,to,page,size` — from/to 는 발견일 `yyyy-MM-dd`) |
+| GET | `/api/mismatches` | USER | 불일치 목록 (`jobId,type,status,keyword,from,to,tentative,page,size` — from/to 는 발견일 `yyyy-MM-dd`, `tentative` 는 `false`(기본, 확정 건만)·`true`(보류만)·`all`) |
 | GET | `/api/mismatches/{id}`, `/{id}/history` | USER | 상세, 상태 변경 이력 |
 | PATCH | `/api/mismatches/{id}/status` | ADMIN | 상태 변경 (`status`, `memo`, `reason`). `IGNORED` 는 `reason` 필수(`TIMING`, `TEST_ORDER`, `MANUAL_ADJUSTED`, `KNOWN_ISSUE`, `DUPLICATE_SOURCE`, `OTHER`), `OTHER` 는 `memo` 필수 |
 | PATCH | `/api/mismatches/status` | ADMIN | 일괄 상태 변경 (전부 또는 전무). 사유 규칙은 단건과 같음 |
 | GET | `/api/jobs/{id}/mismatches/export` | USER | 불일치 CSV (목록과 같은 필터, UTF-8 BOM) |
 | GET | `/api/mismatch-history/export?from&to` | USER | 상태 변경 이력 CSV |
-| GET | `/api/dashboard/summary` | USER | 통계 |
+| GET | `/api/dashboard/summary` | USER | 통계 (확정 건 기준, 보류 건수는 `tentative` 로 따로 제공) |
 | GET | `/actuator/prometheus` | ADMIN | 운영 지표 (`PROMETHEUS_ENABLED=true` 일 때만) |
 | POST | `/api/mismatches/{id}/ai-analysis` | ADMIN | AI 원인 분석 (`refresh`). 결과가 있으면 재사용. 꺼져 있으면 503 |
 | GET | `/api/mismatches/{id}/ai-analysis` | USER | 저장된 AI 분석 (없으면 204) |
@@ -203,7 +203,7 @@ ollama pull qwen2.5:7b        # https://ollama.com 설치 후 (약 4.7GB)
 | 규칙 | 조건 (기본값) |
 |------|------|
 | `JOB_FAILED` | Job 실패 |
-| `MISMATCH_SPIKE` | OPEN 100건 이상, 또는 같은 전략의 직전 성공 Job 보다 50% 이상 증가(10건 이상일 때) |
+| `MISMATCH_SPIKE` | 보류를 뺀 OPEN 100건 이상, 또는 같은 전략의 직전 성공 Job 보다 50% 이상 증가(10건 이상일 때) |
 | `AMOUNT_GAP` | `VALUE_DIFF` 금액 차이 절댓값 합계 100,000 이상 |
 
 채널은 `NOTIFY_CHANNEL`(`log`, `slack`, `mail`)로 고르고 임계치는 `recon.notify.*` 로 바꾼다. 알림에는 건수·금액·Job 링크만 담는다. 같은 Job 의 같은 규칙은 한 번만 보내며, 전송에 실패해도 Job 결과는 그대로이고 다시 보내지 않는다. 서버가 실행 도중 종료돼 시작할 때 `FAILED` 로 정리한 Job 은 알리지 않는다.
@@ -249,7 +249,7 @@ JDBC batch 로 업로드 적재는 10만 건에서 80.9%(39.8초 → 7.6초), 10
 > 기반(Flyway 마이그레이션) → 도메인 예외(대조 기간, 날짜 경계 유예, 취소·부분취소 순액 대조, 자동 해소) → 자동화(중복 업로드 방지, PortOne·주문 수집과 완전성 검증, 정기 대조) → 알림(Slack·메일, 운영 지표) 순서이고, 운영 안전(재실행 시 이력 보존, 처리 사유 코드·CSV 내보내기, 원천 데이터 보존 기간)을 사이에 넣었습니다.
 
 - 퍼지(유사) 매칭, Excel 입력, 분할 결제 미지원. 부분 취소는 미지원 → M6 P3(`NET` 전략)에서 설계
-- 자정 전후 시차 보정 없음 (대조 기간은 지정할 수 있지만 경계 유예는 없음) → M6 P2(유예)에서 설계
+- 날짜 경계 유예(`graceMinutes`)보다 큰 시각 차이가 나는 짝은 두 날짜에 각각 누락으로 보고될 수 있음
 - Job 은 동기 실행 (요청 스레드에서 끝날 때까지 대기) → 비동기 + 진행률 (M6 이후, 정기 실행이 기본이 되면 우선순위 낮음)
 - 청크 쿼리가 청크마다 batch 범위를 다시 훑음 → 키 해시 컬럼 저장 후 범위 조회로 개선 가능
 - 테스트 DB 는 H2 → MySQL 전용 경로(CHUNKED)는 Testcontainers 로 검증 필요
