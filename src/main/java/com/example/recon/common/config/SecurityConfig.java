@@ -25,6 +25,7 @@ import java.util.LinkedHashMap;
  * |----------------------------------------|-------------------|------|-------|
  * | /login, /signup, /actuator/health      | 허용              | 허용 | 허용  |
  * | GET /api/**  (조회)                    | 401               | 허용 | 허용  |
+ * | /actuator/prometheus (설정으로 켬)     | 401               | 403  | 허용  |
  * | POST/PATCH/... /api/** (업로드, 실행, 상태 변경) | 401     | 403  | 허용  |
  * | 화면 (/dashboard, /mismatches ...)     | 로그인 페이지 이동 | 허용 | 허용  |
  *
@@ -42,7 +43,8 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
-        RequestMatcher apiRequest = request -> request.getRequestURI().startsWith("/api/");
+        RequestMatcher apiRequest = request -> request.getRequestURI().startsWith("/api/")
+                || request.getRequestURI().startsWith("/actuator/");
 
         // 비로그인 접근: API 는 401, 화면은 로그인 페이지로 이동
         LinkedHashMap<RequestMatcher, AuthenticationEntryPoint> entryPoints = new LinkedHashMap<>();
@@ -54,6 +56,7 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.ignoringRequestMatchers("/api/**"))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/login", "/signup", "/error").permitAll()
+                        .requestMatchers("/actuator/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/**").hasAnyRole("USER", "ADMIN")
                         .requestMatchers("/api/**").hasRole("ADMIN")
                         .anyRequest().hasAnyRole("USER", "ADMIN"))

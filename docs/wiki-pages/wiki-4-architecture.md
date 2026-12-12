@@ -77,5 +77,5 @@ CSV 업로드 ──────────────────────
 |---|---|
 | `ingest` | `SourceFetcher` 구현체, 수집 API, 재시도 |
 | `schedule` (job 에서 분리) | `scheduled_run` 기록, 빠진 날짜 따라잡기, 보류 재확인 |
-| `notify` | `Notifier`(Slack/메일/로그), 알림 규칙, `notification_log` |
+| `notify` (구현됨, #82) | `Notifier`(Slack/메일/로그), 알림 규칙 `JOB_FAILED`·`MISMATCH_SPIKE`·`AMOUNT_GAP`, `notification_log UNIQUE(rule, job_id)`. 이벤트는 커밋 뒤 비동기로 받아 전송 실패가 Job 결과에 영향을 주지 않는다. 지표는 `metrics` 패키지의 `recon.job.duration`·`recon.job.mismatches`·`recon.mismatch.open`·`recon.ingest.rows`. `/actuator/prometheus` 는 `PROMETHEUS_ENABLED=true` 일 때만 열리고 ADMIN 만 접근한다 |
 | `mismatch` (확장) | 직전 Job 과의 이어 보기(carry-over) |
