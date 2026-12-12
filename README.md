@@ -188,6 +188,7 @@ ollama pull qwen2.5:7b        # https://ollama.com 설치 후 (약 4.7GB)
 | GET | `/api/jobs/{id}/mismatches/export` | USER | 불일치 CSV (목록과 같은 필터, UTF-8 BOM) |
 | GET | `/api/mismatch-history/export?from&to` | USER | 상태 변경 이력 CSV |
 | GET | `/api/dashboard/summary` | USER | 통계 |
+| GET | `/actuator/prometheus` | ADMIN | 운영 지표 (`PROMETHEUS_ENABLED=true` 일 때만) |
 | POST | `/api/mismatches/{id}/ai-analysis` | ADMIN | AI 원인 분석 (`refresh`). 결과가 있으면 재사용. 꺼져 있으면 503 |
 | GET | `/api/mismatches/{id}/ai-analysis` | USER | 저장된 AI 분석 (없으면 204) |
 | POST | `/api/jobs/{id}/ai-summary` | ADMIN | AI Job 요약 (`refresh`). 직전 성공 Job 과 비교. 성공한 Job 만 |
@@ -196,6 +197,18 @@ ollama pull qwen2.5:7b        # https://ollama.com 설치 후 (약 4.7GB)
 | GET | `/api/jobs/{id}/mismatch-groups` | USER | OPEN 불일치의 규칙 그룹 + 저장된 AI 이름 |
 | POST | `/api/jobs/{id}/mismatch-groups/ai-labels` | ADMIN | 그룹에 AI 이름 붙이기 (`refresh`) |
 | GET | `/api/jobs/{id}/mismatch-groups/ids?key=` | USER | 그룹의 OPEN id (일괄 변경용, 최대 1000, `truncated`) |
+
+### 알림과 운영 지표
+
+| 규칙 | 조건 (기본값) |
+|------|------|
+| `JOB_FAILED` | Job 실패 |
+| `MISMATCH_SPIKE` | OPEN 100건 이상, 또는 같은 전략의 직전 성공 Job 보다 50% 이상 증가(10건 이상일 때) |
+| `AMOUNT_GAP` | `VALUE_DIFF` 금액 차이 절댓값 합계 100,000 이상 |
+
+채널은 `NOTIFY_CHANNEL`(`log`, `slack`, `mail`)로 고르고 임계치는 `recon.notify.*` 로 바꾼다. 알림에는 건수·금액·Job 링크만 담는다. 같은 Job 의 같은 규칙은 한 번만 보내며, 전송에 실패해도 Job 결과는 그대로이고 다시 보내지 않는다. 서버가 실행 도중 종료돼 시작할 때 `FAILED` 로 정리한 Job 은 알리지 않는다.
+
+지표: `recon.job.duration`, `recon.job.mismatches`, `recon.mismatch.open`, `recon.ingest.rows`.
 
 ## 7. 성능
 

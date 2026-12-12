@@ -153,6 +153,7 @@ public class ReconciliationJobService {
         } catch (RuntimeException e) {
             log.error("Job #{} 실행 실패", jobId, e);
             tx.executeWithoutResult(status -> fail(jobId, e.getMessage()));
+            events.publishEvent(new JobFailedEvent(jobId));
             throw new JobFailedException(jobId, e.getMessage(), e);
         }
     }

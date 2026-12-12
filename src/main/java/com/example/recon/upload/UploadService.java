@@ -1,6 +1,7 @@
 package com.example.recon.upload;
 
 import com.example.recon.common.exception.BadRequestException;
+import com.example.recon.metrics.ReconMetrics;
 import com.example.recon.source.SourceRowWriter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -40,6 +41,7 @@ public class UploadService {
     private final UploadBatchRepository batchRepository;
     private final SourceRowWriter rowWriter;
     private final PlatformTransactionManager transactionManager;
+    private final ReconMetrics metrics;
 
     public UploadResult upload(UploadType type, String fileName, InputStream in) {
         return upload(type, fileName, in, null);
@@ -74,7 +76,7 @@ public class UploadService {
                                   BiConsumer<Long, List<T>> insertRows) {
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         try {
-            return tx.execute(status -> {
+            UploadResult result = tx.execute(status -> {
                 Optional<UploadBatch> existing = find(type, contentHash);
                 if (existing.isPresent()) {
                     return UploadResult.of(existing.get(), parsed, true);
@@ -87,6 +89,11 @@ public class UploadService {
                 insertRows.accept(batch.getId(), parsed.valid());
                 return UploadResult.of(batch, parsed, false);
             });
+            if (!result.reused()) {
+                // 커밋된 새 적재만 센다 (#82)
+                metrics.ingested(type.name(), parsed.validRows(), parsed.errorRows());
+            }
+            return result;
         } catch (DataIntegrityViolationException e) {
             // 같은 파일이 동시에 올라와 UNIQUE 에 걸린 경우: 먼저 커밋한 배치를 돌려준다
             return tx.execute(status -> find(type, contentHash))
