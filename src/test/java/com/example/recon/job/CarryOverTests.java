@@ -125,6 +125,21 @@ class CarryOverTests {
     }
 
     @Test
+    @DisplayName("강제 재실행해도 처음 발견한 Job 은 그대로다 (OPEN 과 처리한 건 모두)")
+    void forceRerunKeepsFirstSeen() {
+        Long a = upload(UploadType.PAYMENT, TestCsv.payments(pay("O-1", 100), pay("O-2", 100)));
+        Long b = upload(UploadType.ORDER, TestCsv.orders(order("O-3", 100)));
+        JobResponse first = jobService.run(new JobRequest(a, b, null, null, null, "2026-11-01", "2026-11-01"));
+        statusService.change(id(first, "O-2"), "IGNORED", "확인함", "KNOWN_ISSUE", "kim");
+
+        JobResponse again = jobService.run(new JobRequest(a, b, null, null, true, "2026-11-01", "2026-11-01"));
+
+        assertThat(again.id()).isNotEqualTo(first.id());
+        assertThat(row(again, "O-1")).containsEntry("STATUS", "OPEN").containsEntry("FIRST_SEEN_JOB_ID", first.id());
+        assertThat(row(again, "O-2")).containsEntry("STATUS", "IGNORED").containsEntry("FIRST_SEEN_JOB_ID", first.id());
+    }
+
+    @Test
     @DisplayName("기간 없는 Job 은 이어 보지 않는다")
     void noPeriodNoCarryOver() {
         Long a = upload(UploadType.PAYMENT, TestCsv.payments(pay("O-1", 100)));

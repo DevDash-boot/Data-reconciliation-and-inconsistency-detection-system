@@ -7,6 +7,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+
 /**
  * 같은 범위(전략 + 기간)의 직전 성공 Job 과 비교해 해소·이어받기를 한다. (#84, ADR-012)
  * 대조 판정은 바꾸지 않는 상태 관리이며, 두 Job 의 결과만으로 정해진다.
@@ -30,7 +32,10 @@ public class CarryOverService {
         }
         Long previousId = jobRepository.findFirstByScopeKeyAndStatusAndIdLessThanOrderByIdDesc(
                 job.getScopeKey(), JobStatus.SUCCESS, jobId).map(ReconciliationJob::getId).orElse(null);
-        statusService.markFirstSeen(previousId, jobId);
+        Long seenBeforeId = jobRepository.findFirstByScopeKeyAndStatusInAndIdLessThanOrderByIdDesc(
+                        job.getScopeKey(), List.of(JobStatus.SUCCESS, JobStatus.SUPERSEDED), jobId)
+                .map(ReconciliationJob::getId).orElse(null);
+        statusService.markFirstSeen(seenBeforeId, jobId);
         if (previousId == null) {
             return new CarryOverResult(jobId, null, 0, 0);
         }
