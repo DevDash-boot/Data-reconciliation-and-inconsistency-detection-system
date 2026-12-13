@@ -168,6 +168,21 @@ public class ReconciliationJobService {
         }
     }
 
+    /**
+     * 같은 날짜를 새 데이터로 다시 대조했을 때 이전 Job 을 대체 처리한다 (#86).
+     * 새 Job 의 이어받기가 끝난 뒤에 부른다. 그래야 남은 불일치가 두 Job 에 겹쳐 보이지 않는다.
+     */
+    @Transactional
+    public void replace(long previousId, long newId) {
+        jobRepository.findById(previousId)
+                .filter(j -> j.getStatus() == JobStatus.SUCCESS)
+                .ifPresent(previous -> {
+                    previous.markSuperseded();
+                    previous.supersededBy(newId);
+                    jobRepository.save(previous);
+                });
+    }
+
     private ReconciliationJob supersede(long jobId) {
         ReconciliationJob previous = jobRepository.findById(jobId)
                 .filter(j -> j.getStatus() == JobStatus.SUCCESS)

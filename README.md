@@ -180,6 +180,16 @@ ollama pull qwen2.5:7b        # https://ollama.com 설치 후 (약 4.7GB)
 - 건수·합계가 원천과 다르면 배치를 만들지 않는다 (부분 적재 없음)
 - 실제 PortOne 계정으로는 아직 호출해 확인하지 않았다
 
+### 날짜 단위 정기 대조
+
+`recon.schedule.enabled=true` 와 `recon.schedule.mode=DAILY_PERIOD` 를 함께 설정한다. 기본값 `LATEST_BATCH` 는 최근 배치 두 개를 대조하는 기존 방식이다.
+
+- 매일 03:00(Asia/Seoul, `daily-cron`)에 어제를 수집해 기간 Job(`grace-minutes` 30)을 실행하고, 자동 해소가 이어진다
+- 시작할 때 최근 7일(`catch-up-days`) 중 성공하지 않은 날짜를 채운다
+- 보류 건이 있던 날짜는 다음 날 데이터까지 받아 한 번 더 대조한다. 이전 Job 은 `SUPERSEDED` 가 된다
+- 여러 서버가 떠 있어도 `scheduled_run.run_date UNIQUE` 로 한 곳만 맡는다. 2시간 넘게 `RUNNING` 이면 중단된 것으로 본다
+- 유예가 있으면 전날 데이터도 수집하므로 주문 폴더에 전날 파일이 있어야 한다
+
 ## 6. API
 
 | Method | URL | 권한 | 설명 |
@@ -188,6 +198,7 @@ ollama pull qwen2.5:7b        # https://ollama.com 설치 후 (약 4.7GB)
 | POST | `/api/uploads/mapping-suggestion` | ADMIN | AI 컬럼 매핑 제안 (`type`, `file`). 적재하지 않음. 헤더가 표준이면 AI 를 부르지 않음 |
 | GET | `/api/uploads` | USER | 업로드 이력 (`origin`, `periodFrom`, `periodTo`, `verified` 포함) |
 | POST | `/api/ingest?type&from&to` | ADMIN | 기간의 원천 데이터를 수집해 적재 (31일 이내). 새 배치 201, 같은 내용 200, 실패 502 `INGEST_FAILED` |
+| GET | `/api/scheduled-runs?from&to` | USER | 날짜별 정기 대조 기록 (비우면 최근 30일) |
 | POST | `/api/jobs` | ADMIN | 대조 실행 (`strategy`, `mode`, `force`, `periodFrom`, `periodTo`, `graceMinutes`) — 새로 실행 201, 재사용 200. 기간은 `yyyy-MM-dd` 양 끝 포함(둘 다 지정), 비우면 배치 전체. `graceMinutes`(0~1440, 기본 0)는 기간과 함께 지정하며, 기간 앞뒤로 그만큼 넓게 읽고 키의 가장 이른 시각이 기간 안인 키만 보고. 기간 끝에서 유예 안쪽의 짝 없는 건은 보류(`tentative`, 사유 `CUTOFF`) |
 | GET | `/api/jobs`, `/api/jobs/{id}` | USER | Job 조회. 목록은 대체된(`SUPERSEDED`) Job 제외, `includeSuperseded=true` 로 포함 (`/api/mismatches`, `/api/dashboard/summary` 도 같음) |
 | POST | `/api/jobs/{id}/carry-over` | ADMIN | 같은 범위(전략 + 기간)의 직전 성공 Job 과 비교해 해소·이어받기를 다시 실행 (몇 번 불러도 같음) |
@@ -265,4 +276,4 @@ JDBC batch 로 업로드 적재는 10만 건에서 80.9%(39.8초 → 7.6초), 10
 
 ## 9. 한계와 다음 단계
 
-> 실무 운영에 필요한 기능은 **[실무 적용 로드맵(M6)](docs/design-production-roadmap.md)** 에 이슈 단위(P0~P11)로 정리했습니다. P0~P6, P8~P10 은 구현했고, 정기 대조(P7, #86)·보존 기간(P11, #87)이 남아 있습니다. 전체 이력은 [프로젝트 전체 기록](docs/PROJECT-RECORD.md)을 봅니다.
+> 실무 운영에 필요한 기능은 **[실무 적용 로드맵(M6)](docs/design-production-roadmap.md)** 에 이슈 단위(P0~P11)로 정리했습니다. P0~P10 은 구현했고, 보존 기간(P11, #87)이 남아 있습니다. 전체 이력은 [프로젝트 전체 기록](docs/PROJECT-RECORD.md)을 봅니다.
