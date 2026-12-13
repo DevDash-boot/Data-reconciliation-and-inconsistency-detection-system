@@ -92,7 +92,7 @@ public class UploadService {
                     return UploadResult.of(existing.get(), parsed, true);
                 }
                 UploadBatch batch = UploadBatch.builder()
-                        .type(type).fileName(fileName)
+                        .type(type).fileName(fit(fileName))
                         .totalRows(parsed.totalRows()).validRows(parsed.validRows()).errorRows(parsed.errorRows())
                         .contentHash(contentHash)
                         .build();
@@ -114,6 +114,14 @@ public class UploadService {
                     .map(batch -> UploadResult.of(batch, parsed, true))
                     .orElseThrow(() -> e);
         }
+    }
+
+    /** file_name 컬럼(255자)에 맞게 자른다. 이름이 길다고 업로드를 거부하지 않는다. */
+    private static String fit(String fileName) {
+        if (fileName == null || fileName.codePointCount(0, fileName.length()) <= 255) {
+            return fileName;
+        }
+        return fileName.substring(0, fileName.offsetByCodePoints(0, 255));
     }
 
     private Optional<UploadBatch> find(UploadType type, String contentHash) {

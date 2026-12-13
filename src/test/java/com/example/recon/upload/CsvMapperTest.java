@@ -99,4 +99,25 @@ class CsvMapperTest {
         assertThat(r.valid()).extracting(PaymentRecord::cancelAmount).containsExactly(300L, 0L);
         assertThat(r.errorRows()).isEqualTo(1);
     }
+
+    @Test
+    @DisplayName("DB 컬럼보다 긴 값은 행 오류다. 딱 맞는 길이는 통과한다")
+    void tooLongValuesAreRowErrors() {
+        String max = "K".repeat(100);
+        ParseResult<PaymentRecord> p = PaymentCsvMapper.parse(new StringReader(PAY_HEADER
+                + max + "," + max + ",100," + "s".repeat(20) + ",2026-11-01T10:00:00\n"
+                + max + "1,O-2,100,paid,2026-11-01T10:00:00\n"
+                + "imp_3," + max + "1,100,paid,2026-11-01T10:00:00\n"
+                + "imp_4,O-4,100," + "s".repeat(21) + ",2026-11-01T10:00:00\n"));
+        ParseResult<OrderRecord> o = OrderCsvMapper.parse(new StringReader(
+                "order_no,total_amount,status,ordered_at\n"
+                        + max + ",100,PAID,2026-11-01T10:00:00\n"
+                        + max + "1,100,PAID,2026-11-01T10:00:00\n"
+                        + "O-3,100," + "s".repeat(21) + ",2026-11-01T10:00:00\n"));
+
+        assertThat(p.validRows()).isEqualTo(1);
+        assertThat(p.errors()).extracting(RowError::rowNo).containsExactly(3, 4, 5);
+        assertThat(o.validRows()).isEqualTo(1);
+        assertThat(o.errors()).extracting(RowError::rowNo).containsExactly(3, 4);
+    }
 }

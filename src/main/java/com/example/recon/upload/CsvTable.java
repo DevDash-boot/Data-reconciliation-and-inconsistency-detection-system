@@ -133,6 +133,16 @@ public final class CsvTable {
         return value;
     }
 
+    /** 비어 있지 않고 DB 컬럼 길이(글자 수) 이하여야 한다. 넘으면 그 행만 오류다 — INSERT 까지 가면 파일 전체가 실패한다. */
+    public static String required(String value, String field, int maxLength) {
+        required(value, field);
+        int length = value.codePointCount(0, value.length());
+        if (length > maxLength) {
+            throw new IllegalArgumentException(field + " 는 " + maxLength + "자를 넘을 수 없습니다: " + length + "자");
+        }
+        return value;
+    }
+
     public static long parseAmount(String value, String field) {
         required(value, field);
         long n;

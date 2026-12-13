@@ -79,4 +79,19 @@ class UploadServiceTests {
         assertThat(forced.reused()).isFalse();
         assertThat(batchRepository.findById(forced.batchId()).orElseThrow().getContentHash()).isNull();
     }
+
+    @Test
+    @DisplayName("긴 값이 섞여도 나머지 행은 적재하고, 긴 파일 이름은 잘라 저장한다")
+    void tooLongValuesDoNotFailWholeFile() {
+        String csv = "order_no,total_amount,status,ordered_at\n"
+                + "K".repeat(300) + ",100,PAID,2026-11-01T10:00:00\n"
+                + "O-long-9,100,PAID,2026-11-01T10:00:00\n";
+
+        UploadResult result = uploadService.upload(UploadType.ORDER, "f".repeat(300) + ".csv", bytes(csv));
+
+        assertThat(result.validRows()).isEqualTo(1);
+        assertThat(result.errorRows()).isEqualTo(1);
+        assertThat(orderRepository.countByBatchId(result.batchId())).isEqualTo(1);
+        assertThat(batchRepository.findById(result.batchId()).orElseThrow().getFileName()).hasSize(255);
+    }
 }
