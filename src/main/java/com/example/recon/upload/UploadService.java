@@ -54,17 +54,27 @@ public class UploadService {
 
     public UploadResult upload(UploadType type, String fileName, InputStream in, Map<String, String> mapping,
                                boolean force) {
+        return upload(type, fileName, in, mapping, force, null);
+    }
+
+    /** 수집(#85)한 표준 CSV 를 같은 검증·적재 경로로 넣는다. 내용이 같으면 기존 배치를 재사용한다 (#79). */
+    public UploadResult ingest(UploadType type, String fileName, InputStream in, IngestMeta meta) {
+        return upload(type, fileName, in, null, false, meta);
+    }
+
+    private UploadResult upload(UploadType type, String fileName, InputStream in, Map<String, String> mapping,
+                                boolean force, IngestMeta meta) {
         MessageDigest digest = sha256();
         // 파서가 파일을 끝까지 읽으므로 한 번 읽으면서 해시도 함께 계산한다
         try (Reader reader = new InputStreamReader(new DigestInputStream(in, digest), StandardCharsets.UTF_8)) {
             return switch (type) {
                 case PAYMENT -> {
                     ParseResult<PaymentRecord> parsed = PaymentCsvMapper.parse(reader, mapping);
-                    yield save(type, fileName, parsed, hash(digest, mapping, force), rowWriter::insertPayments);
+                    yield save(type, fileName, parsed, hash(digest, mapping, force), rowWriter::insertPayments, meta);
                 }
                 case ORDER -> {
                     ParseResult<OrderRecord> parsed = OrderCsvMapper.parse(reader, mapping);
-                    yield save(type, fileName, parsed, hash(digest, mapping, force), rowWriter::insertOrders);
+                    yield save(type, fileName, parsed, hash(digest, mapping, force), rowWriter::insertOrders, meta);
                 }
             };
         } catch (IOException e) {
@@ -73,7 +83,7 @@ public class UploadService {
     }
 
     private <T> UploadResult save(UploadType type, String fileName, ParseResult<T> parsed, String contentHash,
-                                  BiConsumer<Long, List<T>> insertRows) {
+                                  BiConsumer<Long, List<T>> insertRows, IngestMeta meta) {
         TransactionTemplate tx = new TransactionTemplate(transactionManager);
         try {
             UploadResult result = tx.execute(status -> {
@@ -81,11 +91,15 @@ public class UploadService {
                 if (existing.isPresent()) {
                     return UploadResult.of(existing.get(), parsed, true);
                 }
-                UploadBatch batch = batchRepository.save(UploadBatch.builder()
+                UploadBatch batch = UploadBatch.builder()
                         .type(type).fileName(fileName)
                         .totalRows(parsed.totalRows()).validRows(parsed.validRows()).errorRows(parsed.errorRows())
                         .contentHash(contentHash)
-                        .build());
+                        .build();
+                if (meta != null) {
+                    batch.ingestedFrom(meta);
+                }
+                batchRepository.save(batch);
                 insertRows.accept(batch.getId(), parsed.valid());
                 return UploadResult.of(batch, parsed, false);
             });
