@@ -16,19 +16,24 @@ CSV ─▶ [upload] 파싱·검증 ─▶ upload_batch + source_payment / source
 ## 패키지 구조
 ```
 com.example.recon
-├─ upload      CsvParser, CsvTable, *CsvMapper, UploadService(JDBC batch), UploadController
-├─ source      SourcePayment, SourceOrder, SourceRowWriter
-├─ matching    Row, ScopeRules, MatchingStrategy(+Exact/AmountOnly), ReconciliationEngine,
-│              DiffDetailJson, HashPartitioner        ← 순수 Java (프레임워크 의존 없음)
-├─ job         ReconciliationJob, JobRequest/Response, ReconciliationJobService, RowLoader,
-│              JobCleanup, JobRecovery, ReconciliationScheduler
-├─ mismatch    Mismatch, MismatchStatus(전이 규칙), MismatchQueryRepository(Criteria),
-│              MismatchStatusService, MismatchBatchWriter, 컨트롤러/화면
-├─ dashboard   DashboardService(GROUP BY), 컨트롤러/화면
-├─ user, auth  AppUser, UserService, AdminInitializer, 로그인/가입 화면
-├─ generator   SampleDataGenerator (정답 포함 샘플 데이터)
-├─ perf        PerfRunner (perf 프로파일 전용)
-└─ common      예외, 보안 설정, 페이지 응답
+├─ upload       CsvParser, CsvTable, *CsvMapper, UploadService(JDBC batch), 컬럼 매핑 제안
+├─ source       SourcePayment, SourceOrder, SourceRowWriter
+├─ ingest       SourceFetcher(PortOne, 주문 폴더), IngestService        (#85)
+├─ matching     Row, ScopeRules, MatchingStrategy(Exact/AmountOnly/Net), ReconciliationEngine,
+│               GraceWindow, HashPartitioner                          ← 순수 Java
+├─ job          ReconciliationJobService, RowLoader, CarryOverService, JobRecovery, ReconciliationScheduler
+├─ schedule     DailyReconService, ScheduledRunStore                    (#86)
+├─ mismatch     상태 전이, 조회(Criteria), CSV 내보내기, 패턴 묶기, AI 분석, 화면
+├─ retention    SourceRetentionService                                  (#87)
+├─ notification 알림 규칙, Slack/메일/로그                               (#82)
+├─ metrics      ReconMetrics                                            (#82)
+├─ ai           AiClient (Ollama, Claude, 꺼짐)                          (#67, #72)
+├─ dashboard    집계, AI 요약, 화면
+├─ web          업로드·실행, Job 이력 화면                               (#98)
+├─ user, auth   계정, 로그인·가입
+├─ generator    정답 포함 샘플 데이터
+├─ perf         PerfRunner (perf 프로파일 전용)
+└─ common       예외, 보안·시간 설정, 페이지 응답
 ```
 
 ## 설계 원칙
@@ -44,7 +49,7 @@ com.example.recon
 | ReconciliationEngine | 그룹핑 → 우선순위 규칙 → 유형 분류 (키 순서 정렬 결과) |
 | MatchingStrategy | 키가 같은 한 쌍의 비교 규칙 |
 | ReconciliationJobService | Job 생성/실행/실패 처리 (트랜잭션 3단계), 멱등성 |
-| RowLoader | 대조에 필요한 3 컬럼만 JDBC 로 읽기, 해시 파티션 조회 |
+| RowLoader | 대조에 필요한 컬럼(키, 금액, 상태, 취소액, 시각)만 JDBC 로 읽기, 해시 파티션 조회 |
 | MismatchBatchWriter, SourceRowWriter | JDBC batch INSERT |
 
 ## 트랜잭션 구조 (Job 실행)

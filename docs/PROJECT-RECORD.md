@@ -13,13 +13,15 @@ Recon(결제·주문 데이터 대조 및 불일치 탐지 시스템)의 처음�
 | AI 보조 기능 | [wiki-11](wiki-pages/wiki-11-ai.md) |
 | 실무 적용(M6) 설계 | [design-production-roadmap](design-production-roadmap.md) |
 | 샘플 데이터 옵션 | [DATASETS](DATASETS.md) |
+| 직접 실행해 확인 | [수동 테스트 가이드](manual-test/README.md) |
+| 알려진 결함 | [코드 리뷰 결과](CODE-REVIEW.md) |
 
 ## 1. 한눈에 보기
 
 - 하는 일: PortOne 결제 CSV 와 내부 주문 CSV 를 `merchant_uid = order_no` 로 대조해 `MISSING_IN_A`, `MISSING_IN_B`, `DUPLICATE`, `VALUE_DIFF` 를 찾고 `OPEN → RESOLVED / IGNORED` 로 관리한다.
 - 기술: Java 21, Spring Boot 4.1, JPA + JDBC, Spring Security, MySQL 8.0, Flyway, Mustache, Micrometer. 테스트는 H2.
 - 진행: M1~M5 완료(#23 문서 마무리만 열림), M6(실무 적용)은 12개 모두 완료. #98(웹 화면)도 완료.
-- 테스트: 246개, 실패 0 (`./gradlew test`, 2026-12-13, #98 반영).
+- 테스트: 248개, 실패 0 (`./gradlew test`, 2026-12-14).
 
 ### 지켜야 할 불변식
 
@@ -188,7 +190,7 @@ Recon(결제·주문 데이터 대조 및 불일치 탐지 시스템)의 처음�
 
 다음 마이그레이션은 V13 이다. 적용된 파일은 고치지 않는다.
 
-현재 테이블 13개: `app_user`, `upload_batch`, `source_payment`, `source_order`, `reconciliation_job`, `mismatch`, `mismatch_status_history`, `mismatch_ai_analysis`, `mismatch_group_label`, `job_ai_summary`, `notification_log`, `scheduled_run`, `retention_run`. [wiki-5 ERD](wiki-pages/wiki-5-erd.md) 는 초기 7개 기준이라 최신 컬럼은 마이그레이션 파일을 본다.
+현재 테이블 13개: `app_user`, `upload_batch`, `source_payment`, `source_order`, `reconciliation_job`, `mismatch`, `mismatch_status_history`, `mismatch_ai_analysis`, `mismatch_group_label`, `job_ai_summary`, `notification_log`, `scheduled_run`, `retention_run`. [wiki-5 ERD](wiki-pages/wiki-5-erd.md) 첫 부분에 현재 ERD 가 있다. 전체 컬럼은 마이그레이션 파일이 원본이다.
 
 ## 5. 설정 키
 

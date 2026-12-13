@@ -16,6 +16,7 @@
 - 값 비교를 `MatchingStrategy.compare(a, b)` 로 분리 (EXACT, AMOUNT_ONLY)
 - 엔진은 어떤 규칙인지 모르고, 차이 목록이 비어 있는지만 본다
 - 새 규칙은 `MatchingStrategies` 에 한 줄 추가
+- #78 에서 `NET`(금액 - 취소·환불액, 상태) 추가
 
 ## v3: 분류 규칙 + 중복 처리 — #8
 - 같은 키를 **목록**으로 묶어서 개수를 센다
@@ -40,12 +41,18 @@
 |---|---|---|
 | EXACT | 금액 + 상태 | 기본 |
 | AMOUNT_ONLY | 금액만 | 상태 표기가 시스템마다 달라 신뢰하기 어려울 때 |
+| NET | 순액(금액 - 취소·환불액) + 상태 | 부분취소·환불이 있을 때 |
 
 ## 멱등성 설계 — #16
-- "동일 Job" = 결제 배치 + 주문 배치 + 전략
-- 재요청: 기존 SUCCESS 결과 재사용 / `force=true` 면 삭제 후 재계산 / 실행 중이면 409 / FAILED 면 재실행 허용
+- "동일 Job" = 결제 배치 + 주문 배치 + 전략 (+ 대조 기간) (+ 유예)
+- 재요청: 기존 SUCCESS 결과 재사용 / `force=true` 면 기존 Job 을 `SUPERSEDED` 로 남기고 재계산 (ADR-014) / 실행 중이면 409 / FAILED 면 재실행 허용
 - 최종 방어: `reconciliation_job.active_key` UNIQUE (PENDING·RUNNING·SUCCESS 동안만 값이 있고 FAILED 면 NULL)
 - 서버 재시작으로 RUNNING 이 남으면 시작 시 FAILED 로 정리 (`JobRecovery`)
+
+## 대조 기간과 날짜 경계 유예 — #77, #83
+- 기간: `[periodFrom, periodTo+1일)`
+- 유예를 주면 앞뒤로 넓게 읽고, **키의 가장 이른 시각이 기간 안인 키만** 보고한다. 한 키는 한 날짜에만 속한다
+- 기간 끝에서 유예 안쪽의 짝 없는 건은 `tentative`(사유 `CUTOFF`)
 
 ## 검토했으나 채택하지 않은 방법
 | 방법 | 안 쓴 이유 |

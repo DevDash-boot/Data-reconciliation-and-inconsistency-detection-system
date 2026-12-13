@@ -2,6 +2,117 @@
 
 # 5. ERD & 테이블 설계
 
+## 현재 ERD (V1 ~ V12, 테이블 13개)
+
+실선은 DB 외래 키, 점선은 값으로만 연결한다(외래 키 없음). 전체 컬럼 정의는 `src/main/resources/db/migration` 이 원본이다.
+
+```mermaid
+erDiagram
+    upload_batch ||--o{ source_payment : "batch_id"
+    upload_batch ||--o{ source_order : "batch_id"
+    upload_batch ||--o{ reconciliation_job : "payment / order batch"
+    reconciliation_job ||--o{ mismatch : "job_id"
+    mismatch ||..o{ mismatch_status_history : "mismatch_id"
+    mismatch ||..o| mismatch_ai_analysis : "mismatch_id"
+    reconciliation_job ||..o{ mismatch_group_label : "job_id"
+    reconciliation_job ||..o| job_ai_summary : "job_id"
+    reconciliation_job ||..o{ notification_log : "job_id"
+    reconciliation_job |o..o| scheduled_run : "job_id"
+
+    upload_batch {
+        bigint id PK
+        string type "PAYMENT, ORDER"
+        string content_hash "UNIQUE(type, content_hash)"
+        string origin "CSV 또는 수집"
+        date period_from
+        date period_to
+        datetime purged_at "원천 정리 시각"
+    }
+    source_payment {
+        bigint batch_id FK
+        string payment_id
+        string merchant_uid
+        bigint amount
+        bigint cancel_amount
+        string status
+        datetime paid_at
+    }
+    source_order {
+        bigint batch_id FK
+        string order_no
+        bigint total_amount
+        bigint refund_amount
+        string status
+        datetime ordered_at
+    }
+    reconciliation_job {
+        bigint id PK
+        string status "PENDING RUNNING SUCCESS FAILED SUPERSEDED"
+        string strategy
+        string active_key "UNIQUE"
+        date period_from
+        date period_to
+        int grace_minutes
+        string scope_key
+        bigint superseded_by_job_id
+    }
+    mismatch {
+        bigint id PK
+        bigint job_id FK
+        string match_key "UNIQUE(job_id, match_key)"
+        string type
+        string status
+        string reason
+        boolean tentative
+        bigint first_seen_job_id
+    }
+    mismatch_status_history {
+        bigint mismatch_id
+        string from_status
+        string to_status
+        string actor_type "USER, SYSTEM"
+        string reason
+    }
+    mismatch_ai_analysis {
+        bigint mismatch_id "UNIQUE"
+        string recommendation
+        string confidence
+    }
+    mismatch_group_label {
+        bigint job_id "UNIQUE(job_id, group_key)"
+        string group_key
+        string name
+    }
+    job_ai_summary {
+        bigint job_id "UNIQUE"
+        string headline
+    }
+    notification_log {
+        string rule "UNIQUE(rule, job_id)"
+        bigint job_id
+        string status
+    }
+    scheduled_run {
+        date run_date "UNIQUE"
+        string status
+        bigint job_id
+        int attempts
+    }
+    retention_run {
+        date run_date PK
+        int batches
+        bigint deleted_rows
+    }
+    app_user {
+        string username "UNIQUE"
+        string role "ADMIN, USER"
+    }
+```
+
+---
+
+# 초기 설계 (#3, 당시 기록)
+
 ## ERD
 ```mermaid
 erDiagram
