@@ -20,10 +20,10 @@ public final class OrderCsvMapper {
     /** mapping: 표준 컬럼 → 파일 컬럼 (#71). null 이면 헤더가 HEADER 와 같아야 한다 */
     public static ParseResult<OrderRecord> parse(Reader reader, Map<String, String> mapping) {
         return CsvTable.parse(reader, HEADER, OPTIONAL, mapping, (rowNo, c) -> {
-            String orderNo = CsvTable.required(c.get(0), "order_no");
+            String orderNo = CsvTable.required(c.get(0), "order_no", 100);
             long totalAmount = CsvTable.parseAmount(c.get(1), "total_amount");
             return new OrderRecord(orderNo, totalAmount,
-                    CsvTable.required(c.get(2), "status"),
+                    CsvTable.required(c.get(2), "status", 20),
                     CsvTable.parseDateTime(c.get(3), "ordered_at"),
                     rowNo,
                     CsvTable.parseDeduction(c.get(4), "refund_amount", totalAmount));

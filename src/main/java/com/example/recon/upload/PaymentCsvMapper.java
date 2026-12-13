@@ -20,11 +20,11 @@ public final class PaymentCsvMapper {
     /** mapping: 표준 컬럼 → 파일 컬럼 (#71). null 이면 헤더가 HEADER 와 같아야 한다 */
     public static ParseResult<PaymentRecord> parse(Reader reader, Map<String, String> mapping) {
         return CsvTable.parse(reader, HEADER, OPTIONAL, mapping, (rowNo, c) -> {
-            String paymentId = CsvTable.required(c.get(0), "payment_id");
-            String merchantUid = CsvTable.required(c.get(1), "merchant_uid");
+            String paymentId = CsvTable.required(c.get(0), "payment_id", 100);
+            String merchantUid = CsvTable.required(c.get(1), "merchant_uid", 100);
             long amount = CsvTable.parseAmount(c.get(2), "amount");
             return new PaymentRecord(paymentId, merchantUid, amount,
-                    CsvTable.required(c.get(3), "status"),
+                    CsvTable.required(c.get(3), "status", 20),
                     CsvTable.parseDateTime(c.get(4), "paid_at"),
                     rowNo,
                     CsvTable.parseDeduction(c.get(5), "cancel_amount", amount));
