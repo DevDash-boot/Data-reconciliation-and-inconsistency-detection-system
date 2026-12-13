@@ -42,24 +42,30 @@ Mustache + Bootstrap + Chart.js · JUnit 5 + AssertJ (+ Mockito)
 ## 4. 아키텍처
 
 ```
-CSV ─▶ [upload] 파싱·검증 ─▶ upload_batch + source_payment / source_order   (JDBC batch)
-                                             │
-                    POST /api/jobs ─▶ [job] ReconciliationJobService
-                                             │  범위 규칙 → ReconciliationEngine(MatchingStrategy)
-                                             │  IN_MEMORY  : 전체 한 번에
-                                             │  CHUNKED    : CRC32 해시로 N 개 청크
-                                             ▼
-                                       mismatch (+ reconciliation_job 요약)
-                                             │
-                  [mismatch] 조회·상태 변경(이력) ─▶ [dashboard] 집계 ─▶ 화면 / API
+CSV 업로드 ────────────┐
+[ingest] PortOne·폴더 ─┴▶ [upload] 파싱·검증 ─▶ upload_batch + source_payment / source_order  (JDBC batch)
+                                                │              ▲ [retention] 보존 기간이 지난 원천 행 삭제
+   POST /api/jobs ─┬─▶ [job] ReconciliationJobService
+ [schedule] 매일 ──┘            │  기간·유예 → 범위 규칙 → ReconciliationEngine(MatchingStrategy)
+                                │  IN_MEMORY : 전체 한 번에 / CHUNKED : CRC32 해시로 N 개 청크
+                                ▼
+                          mismatch (+ reconciliation_job 요약)
+                                │ Job 성공
+          ┌─────────────────────┼──────────────────────┐
+          ▼                     ▼                      ▼
+  직전 Job 과 이어 보기   [notification] 알림     [metrics] 지표
+  (자동 해소·이어받기)
+
+  [mismatch] 조회·상태 변경(이력)·CSV ─▶ [dashboard] 집계 ─▶ 화면 / API        [ai] 설명·분류·검색 보조(선택)
 ```
 
-자세한 설계: [Wiki](../../wiki) — 도메인 정의, ERD, 알고리즘, 성능 기록, ADR
+자세한 설계: [문서 색인](docs/README.md) · [아키텍처](docs/wiki-pages/wiki-4-architecture.md) · [ERD](docs/wiki-pages/wiki-5-erd.md) · [알고리즘](docs/wiki-pages/wiki-6-algorithm.md) · [ADR](docs/wiki-pages/wiki-8-adr.md)
 
 ## 5. 실행 방법
 
 ### 준비
-- JDK 21, Docker (Docker Desktop)
+- JDK 21
+- MySQL 8.0: Docker(Docker Desktop) 또는 PC 에 설치한 MySQL
 - 업로드·대조 실행·상태 처리는 화면(ADMIN)에서도 할 수 있습니다. 아래 순서는 API(curl) 기준입니다.
 
 ### 1) 설정 파일 만들기
@@ -80,6 +86,13 @@ cp .env.example .env          # Windows PowerShell: Copy-Item .env.example .env
 앱은 **실행 위치(작업 디렉터리)의 `.env`** 를 읽습니다(`spring.config.import`). 그래서 프로젝트 루트에서 실행해야 합니다.
 
 ### 2) DB 와 앱 실행
+**Docker 없이 설치한 MySQL 을 쓰는 경우**: root 로 접속해 아래를 실행하고, `.env` 의 `DB_PORT` 를 설치한 MySQL 포트(보통 3306)로 맞춘 뒤 `docker compose` 줄은 건너뜁니다.
+```sql
+CREATE DATABASE recon CHARACTER SET utf8mb4;
+CREATE USER 'recon'@'localhost' IDENTIFIED BY '<.env 의 DB_PASSWORD>';
+GRANT ALL PRIVILEGES ON recon.* TO 'recon'@'localhost';
+```
+
 ```bash
 docker compose up -d          # MySQL 8.0 (컨테이너 이름 recon-mysql)
 ./gradlew bootRun             # http://localhost:8085
@@ -151,6 +164,7 @@ ollama pull qwen2.5:7b        # https://ollama.com 설치 후 (약 4.7GB)
 ```bash
 ./gradlew test                 # 단위 + 통합 (H2 사용, Docker 불필요)
 ```
+직접 실행해 확인하는 절차는 [수동 테스트 가이드](docs/manual-test/README.md) 에 있습니다.
 커버리지: `build/reports/jacoco/test/html/index.html`
 
 ### 문제 해결
@@ -269,7 +283,7 @@ ollama pull qwen2.5:7b        # https://ollama.com 설치 후 (약 4.7GB)
 
 JDBC batch 로 업로드 적재는 10만 건에서 80.9%(39.8초 → 7.6초), 100만 건에서 84.1%(442.7초 → 70.5초) 줄었고 합계는 각각 74.9%, 77.8% 줄었습니다. batch size 는 1000 과 5000 이 같고 500 은 약 10% 느려 기본값 1000 을 유지했습니다. `rewriteBatchedStatements=false` 면 업로드가 약 3배 느려집니다.
 
-상세 기록과 분석: [Wiki - 성능 측정 기록](../../wiki)
+상세 기록과 분석: [성능 측정 기록](docs/wiki-pages/wiki-7-performance.md). 위 수치는 M6(#76~#87) 이전 코드로 측정했고, 이후 다시 측정하지 않았습니다.
 
 ## 8. 설계 결정 (요약)
 
@@ -284,5 +298,8 @@ JDBC batch 로 업로드 적재는 10만 건에서 80.9%(39.8초 → 7.6초), 10
 | CSV 파서 직접 구현 | 이 프로젝트에 필요한 범위가 작고 테스트로 검증 가능 |
 
 ## 9. 한계와 다음 단계
+
+- 알려진 결함과 개선점은 [코드 리뷰 결과](docs/CODE-REVIEW.md) 를 봅니다.
+- 실제 PortOne, Slack·메일, Claude·Ollama 서버 호출은 확인하지 않았습니다.
 
 > 실무 운영에 필요한 기능은 **[실무 적용 로드맵(M6)](docs/design-production-roadmap.md)** 에 이슈 단위(P0~P11)로 정리했습니다. P0~P11 을 구현했습니다. 전체 이력은 [프로젝트 전체 기록](docs/PROJECT-RECORD.md)을 봅니다.

@@ -33,6 +33,8 @@ powershell -ExecutionPolicy Bypass -File scripts\gen-datasets.ps1   # Windows Po
 | `-PvalueDiff` | 값 불일치 비율 | 0.03 |
 | `-Pexcluded` | 대조 범위 밖 비율 | 0.02 |
 | `-Pseed` | 난수 시드 (같으면 같은 데이터) | 42 |
+| `-PpartialCancelRate` | 부분취소 비율. 0보다 크면 `cancel_amount`·`refund_amount` 컬럼과 `expected-net.properties` 생성 | 0 |
+| `-PcutoffRate` | 날짜 경계 행 비율. 2026-11-01~11-30, 유예 30분 기준 정답(`tentative` 포함) | 0 |
 | `-PoutDir` | 출력 폴더 | data/sample |
 
 **PowerShell 에서는 소수점이 있는 값을 따옴표로 감싼다.** 감싸지 않으면 `0.05` 가 `0` 과 `.05` 로 쪼개져 `Task '.05' not found` 오류가 난다.
