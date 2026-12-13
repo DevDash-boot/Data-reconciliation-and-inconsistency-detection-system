@@ -47,6 +47,11 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_GATEWAY, "AI_ERROR", e.getMessage());
     }
 
+    @ExceptionHandler(com.example.recon.ingest.IngestFailedException.class)
+    public ResponseEntity<ErrorResponse> ingestFailed(com.example.recon.ingest.IngestFailedException e) {
+        return build(HttpStatus.BAD_GATEWAY, "INGEST_FAILED", e.getMessage());
+    }
+
     private ResponseEntity<ErrorResponse> build(HttpStatus status, String code, String message) {
         return ResponseEntity.status(status).body(new ErrorResponse(code, message));
     }

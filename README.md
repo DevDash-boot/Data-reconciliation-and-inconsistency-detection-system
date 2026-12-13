@@ -171,13 +171,23 @@ ollama pull qwen2.5:7b        # https://ollama.com 설치 후 (약 4.7GB)
 ### 부분취소·환불 대조 (`NET`)
 결제 CSV 에 `cancel_amount`, 주문 CSV 에 `refund_amount` 컬럼을 **선택으로** 붙일 수 있습니다(필수 컬럼 뒤, 없거나 비면 0). `strategy=NET` 은 `amount - cancel_amount` 와 `total_amount - refund_amount` 를 비교하고, 결제 상태 `partial_cancelled` 는 `PAID` 로 봅니다. `EXACT` 는 원 금액을 비교합니다.
 
+### 원천 수집
+
+`POST /api/ingest?type=PAYMENT|ORDER&from=2026-11-01&to=2026-11-01` 은 가져온 데이터를 CSV 업로드와 같은 검증·적재 경로로 넣는다. 응답의 `batchId` 를 Job 요청에 쓴다.
+
+- 결제: PortOne V2 `GET /payments`. `.env` 의 `PORTONE_API_SECRET` 이 필요하다. **생성 시각** 기준으로 기간을 거르고, `merchant_uid` 에는 PortOne 결제 `id`, `payment_id` 에는 `transactionId` 를 넣는다. 고객 정보는 읽지 않는다
+- 주문: `INGEST_DROP_FOLDER` 의 `orders_yyyyMMdd.csv`. 기간의 모든 날짜 파일이 있어야 한다. 같은 이름의 `.ctl`(`rows=`, `amount_sum=`)이 있으면 날짜별로 대조하고, `recon.ingest.require-control-file=true` 면 없는 파일을 거부한다
+- 건수·합계가 원천과 다르면 배치를 만들지 않는다 (부분 적재 없음)
+- 실제 PortOne 계정으로는 아직 호출해 확인하지 않았다
+
 ## 6. API
 
 | Method | URL | 권한 | 설명 |
 |---|---|---|---|
 | POST | `/api/uploads` | ADMIN | CSV 업로드 (`type=PAYMENT\|ORDER`, `file`, 헤더가 다르면 `mapping` JSON). 새로 적재 201, 같은 파일·매핑이면 기존 배치 200(`reused`). `force=true` 면 중복도 적재 |
 | POST | `/api/uploads/mapping-suggestion` | ADMIN | AI 컬럼 매핑 제안 (`type`, `file`). 적재하지 않음. 헤더가 표준이면 AI 를 부르지 않음 |
-| GET | `/api/uploads` | USER | 업로드 이력 |
+| GET | `/api/uploads` | USER | 업로드 이력 (`origin`, `periodFrom`, `periodTo`, `verified` 포함) |
+| POST | `/api/ingest?type&from&to` | ADMIN | 기간의 원천 데이터를 수집해 적재 (31일 이내). 새 배치 201, 같은 내용 200, 실패 502 `INGEST_FAILED` |
 | POST | `/api/jobs` | ADMIN | 대조 실행 (`strategy`, `mode`, `force`, `periodFrom`, `periodTo`, `graceMinutes`) — 새로 실행 201, 재사용 200. 기간은 `yyyy-MM-dd` 양 끝 포함(둘 다 지정), 비우면 배치 전체. `graceMinutes`(0~1440, 기본 0)는 기간과 함께 지정하며, 기간 앞뒤로 그만큼 넓게 읽고 키의 가장 이른 시각이 기간 안인 키만 보고. 기간 끝에서 유예 안쪽의 짝 없는 건은 보류(`tentative`, 사유 `CUTOFF`) |
 | GET | `/api/jobs`, `/api/jobs/{id}` | USER | Job 조회. 목록은 대체된(`SUPERSEDED`) Job 제외, `includeSuperseded=true` 로 포함 (`/api/mismatches`, `/api/dashboard/summary` 도 같음) |
 | POST | `/api/jobs/{id}/carry-over` | ADMIN | 같은 범위(전략 + 기간)의 직전 성공 Job 과 비교해 해소·이어받기를 다시 실행 (몇 번 불러도 같음) |
@@ -255,4 +265,4 @@ JDBC batch 로 업로드 적재는 10만 건에서 80.9%(39.8초 → 7.6초), 10
 
 ## 9. 한계와 다음 단계
 
-> 실무 운영에 필요한 기능은 **[실무 적용 로드맵(M6)](docs/design-production-roadmap.md)** 에 이슈 단위(P0~P11)로 정리했습니다. P0~P5, P8~P10 은 구현했고, 원천 수집(P6, #85)·정기 대조(P7, #86)·보존 기간(P11, #87)이 남아 있습니다. 전체 이력은 [프로젝트 전체 기록](docs/PROJECT-RECORD.md)을 봅니다.
+> 실무 운영에 필요한 기능은 **[실무 적용 로드맵(M6)](docs/design-production-roadmap.md)** 에 이슈 단위(P0~P11)로 정리했습니다. P0~P6, P8~P10 은 구현했고, 정기 대조(P7, #86)·보존 기간(P11, #87)이 남아 있습니다. 전체 이력은 [프로젝트 전체 기록](docs/PROJECT-RECORD.md)을 봅니다.

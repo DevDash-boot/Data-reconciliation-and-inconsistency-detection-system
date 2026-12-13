@@ -15,6 +15,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /** CSV 파일 1회 업로드 단위. 원천 데이터 행들이 이 배치에 속한다. */
@@ -49,6 +50,34 @@ public class UploadBatch {
     /** SHA-256(파일 바이트 + 정규화한 매핑 JSON). force 로 올린 배치는 null (#79) */
     @Column(name = "content_hash", length = 64)
     private String contentHash;
+
+    /** CSV(수동 업로드) 또는 API(수집) (#85) */
+    @Column(nullable = false, length = 10)
+    private String origin = "CSV";
+
+    @Column(name = "period_from")
+    private LocalDate periodFrom;
+
+    @Column(name = "period_to")
+    private LocalDate periodTo;
+
+    @Column(name = "expected_rows")
+    private Integer expectedRows;
+
+    @Column(name = "expected_amount_sum")
+    private Long expectedAmountSum;
+
+    /** 수집 완전성 검증 결과. CSV 업로드는 null(해당 없음) */
+    private Boolean verified;
+
+    public void ingestedFrom(IngestMeta meta) {
+        this.origin = "API";
+        this.periodFrom = meta.periodFrom();
+        this.periodTo = meta.periodTo();
+        this.expectedRows = meta.expectedRows() == null ? null : meta.expectedRows().intValue();
+        this.expectedAmountSum = meta.expectedAmountSum();
+        this.verified = meta.verified();
+    }
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
