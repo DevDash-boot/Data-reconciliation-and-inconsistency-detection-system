@@ -23,6 +23,7 @@ import java.util.Optional;
  *
  * 설정 (application.yml)
  *   recon.schedule.enabled : true 일 때만 동작 (기본 false)
+ *   recon.schedule.mode    : LATEST_BATCH(이 클래스) | DAILY_PERIOD(schedule 패키지, #86)
  *   recon.schedule.cron    : 스프링 cron (초 분 시 일 월 요일), 기본 매일 02:00
  *   recon.schedule.strategy: 사용할 전략, 기본 EXACT
  */
@@ -38,9 +39,14 @@ public class ReconciliationScheduler {
     @Value("${recon.schedule.strategy:EXACT}")
     private String strategy;
 
+    @Value("${recon.schedule.mode:LATEST_BATCH}")
+    private String mode;
+
     @Scheduled(cron = "${recon.schedule.cron:0 0 2 * * *}")
     public void scheduledRun() {
-        runOnce();
+        if ("LATEST_BATCH".equals(mode)) {
+            runOnce();
+        }
     }
 
     /** 한 번 실행한다. 실패해도 예외를 밖으로 던지지 않는다. (스케줄러 스레드가 죽지 않도록) */

@@ -57,7 +57,7 @@ com.example.recon
 - 테스트: H2 (MySQL 모드), `application-test.yaml`
 - 성능 측정: `perf` 프로파일 + PerfRunner
 
-## 실무 적용(M6) 흐름 (일부 구현: 정기 대조 #86 남음)
+## 실무 적용(M6) 흐름 (#76~#86 구현됨)
 상세는 [실무 적용 로드맵](../design-production-roadmap.md), 결정은 ADR-011 ~ 014.
 ```
 [ingest] SourceFetcher (PortOne API / 주문 폴더) ─┐
@@ -76,7 +76,7 @@ CSV 업로드 ──────────────────────
 | 패키지 (M6) | 책임 |
 |---|---|
 | `ingest` (구현됨, #85) | `SourceFetcher`(`PortOnePaymentFetcher`, `DropFolderFetcher`), `IngestService`(완전성 검증), `POST /api/ingest`. 결과는 업로드와 같은 적재 경로를 탄다 |
-| `schedule` (예정, #86) | `scheduled_run` 기록, 빠진 날짜 따라잡기, 보류 재확인 |
+| `schedule` (구현됨, #86) | `DailyReconService`(수집 → 기간 Job → 재확인), `ScheduledRunStore`(날짜별 실행권), `GET /api/scheduled-runs` |
 | `notify` (구현됨, #82) | `Notifier`(Slack/메일/로그), 알림 규칙 `JOB_FAILED`·`MISMATCH_SPIKE`·`AMOUNT_GAP`, `notification_log UNIQUE(rule, job_id)`. 이벤트는 커밋 뒤 비동기로 받아 전송 실패가 Job 결과에 영향을 주지 않는다. 지표는 `metrics` 패키지의 `recon.job.duration`·`recon.job.mismatches`·`recon.mismatch.open`·`recon.ingest.rows`. `/actuator/prometheus` 는 `PROMETHEUS_ENABLED=true` 일 때만 열리고 ADMIN 만 접근한다 |
 | `mismatch`, `job` (구현됨, #84) | 직전 성공 Job 과의 이어 보기(`CarryOverService`): 자동 해소·이어받기, `firstSeenJobId`, `carry-over` API |
 | `matching` (구현됨, #77·#78·#83) | 대조 기간과 날짜 경계 유예(`GraceWindow`), 순액 대조(`NetAmountStrategy`) |
