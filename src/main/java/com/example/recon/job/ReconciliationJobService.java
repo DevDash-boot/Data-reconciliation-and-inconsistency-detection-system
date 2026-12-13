@@ -379,6 +379,9 @@ public class ReconciliationJobService {
             throw new BadRequestException("배치 #" + id + " 는 " + batch.getType() + " 입니다. "
                     + expected + " 배치가 필요합니다");
         }
+        if (batch.getPurgedAt() != null) {
+            throw new ConflictException("배치 #" + id + " 는 원천 데이터가 보존 기간이 지나 정리되었습니다");
+        }
         return batch;
     }
 

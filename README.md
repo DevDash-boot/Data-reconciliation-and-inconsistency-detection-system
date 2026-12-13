@@ -190,6 +190,15 @@ ollama pull qwen2.5:7b        # https://ollama.com 설치 후 (약 4.7GB)
 - 여러 서버가 떠 있어도 `scheduled_run.run_date UNIQUE` 로 한 곳만 맡는다. 2시간 넘게 `RUNNING` 이면 중단된 것으로 본다
 - 유예가 있으면 전날 데이터도 수집하므로 주문 폴더에 전날 파일이 있어야 한다
 
+### 원천 데이터 보존 기간
+
+`recon.retention.source-days` 를 1 이상으로 두면 매일 04:00 에 기간이 지난 배치의 `source_payment` / `source_order` 행만 지운다. 기본값 0 은 끔이다. **삭제는 되돌릴 수 없다.**
+
+- 배치 정보, Job, 불일치, 처리 이력은 남는다. 정확히 N일 된 배치는 지우지 않는다
+- `OPEN` 불일치(보류 포함)가 있거나 실행 중인 Job 이 쓰는 배치는 건너뛴다. `SUPERSEDED` Job 의 `OPEN` 은 처리할 수 없으므로 막지 않는다
+- 정리된 배치로 Job 을 요청하면 409. 같은 파일을 다시 올리면 새 배치가 된다
+- 결과는 로그, `retention_run` 테이블, `recon.retention.batches` / `recon.retention.rows` 지표로 확인한다
+
 ## 6. API
 
 | Method | URL | 권한 | 설명 |
@@ -276,4 +285,4 @@ JDBC batch 로 업로드 적재는 10만 건에서 80.9%(39.8초 → 7.6초), 10
 
 ## 9. 한계와 다음 단계
 
-> 실무 운영에 필요한 기능은 **[실무 적용 로드맵(M6)](docs/design-production-roadmap.md)** 에 이슈 단위(P0~P11)로 정리했습니다. P0~P10 은 구현했고, 보존 기간(P11, #87)이 남아 있습니다. 전체 이력은 [프로젝트 전체 기록](docs/PROJECT-RECORD.md)을 봅니다.
+> 실무 운영에 필요한 기능은 **[실무 적용 로드맵(M6)](docs/design-production-roadmap.md)** 에 이슈 단위(P0~P11)로 정리했습니다. P0~P11 을 구현했습니다. 전체 이력은 [프로젝트 전체 기록](docs/PROJECT-RECORD.md)을 봅니다.

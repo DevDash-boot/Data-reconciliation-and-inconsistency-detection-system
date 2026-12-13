@@ -79,6 +79,10 @@ public class UploadBatch {
         this.verified = meta.verified();
     }
 
+    /** 보존 기간이 지나 원천 행을 지운 시각 (#87). null 이면 원천 행이 있다 */
+    @Column(name = "purged_at")
+    private LocalDateTime purgedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

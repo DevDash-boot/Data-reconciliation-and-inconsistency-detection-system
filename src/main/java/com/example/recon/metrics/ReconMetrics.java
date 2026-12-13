@@ -33,6 +33,11 @@ public class ReconMetrics {
         registry.counter("recon.ingest.rows", "type", type, "result", "error").increment(errorRows);
     }
 
+    public void purged(int batches, long rows) {
+        registry.counter("recon.retention.batches").increment(batches);
+        registry.counter("recon.retention.rows").increment(rows);
+    }
+
     @EventListener
     public void onJobSucceeded(JobSucceededEvent event) {
         record(event.jobId());

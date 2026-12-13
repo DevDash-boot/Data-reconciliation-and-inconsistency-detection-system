@@ -1,7 +1,7 @@
 # 프로젝트 전체 기록
 
 Recon(결제·주문 데이터 대조 및 불일치 탐지 시스템)의 처음부터 지금까지를 한곳에 모은 문서다.
-기준: #86 반영, 2026-12-13. 근거는 GitHub 이슈·PR, git 이력, 저장소 코드다.
+기준: #87 반영, 2026-12-13. 근거는 GitHub 이슈·PR, git 이력, 저장소 코드다.
 
 | 무엇을 보려면 | 문서 |
 |---|---|
@@ -18,8 +18,8 @@ Recon(결제·주문 데이터 대조 및 불일치 탐지 시스템)의 처음�
 
 - 하는 일: PortOne 결제 CSV 와 내부 주문 CSV 를 `merchant_uid = order_no` 로 대조해 `MISSING_IN_A`, `MISSING_IN_B`, `DUPLICATE`, `VALUE_DIFF` 를 찾고 `OPEN → RESOLVED / IGNORED` 로 관리한다.
 - 기술: Java 21, Spring Boot 4.1, JPA + JDBC, Spring Security, MySQL 8.0, Flyway, Mustache, Micrometer. 테스트는 H2.
-- 진행: M1~M5 완료(#23 문서 마무리만 열림), M6(실무 적용)은 12개 중 11개 완료(#87 남음). 별도로 #98(웹 화면)이 열려 있다.
-- 테스트: 240개, 실패 0 (`./gradlew test`, 2026-12-13, #86 반영).
+- 진행: M1~M5 완료(#23 문서 마무리만 열림), M6(실무 적용)은 12개 모두 완료. 별도로 #98(웹 화면)이 열려 있다.
+- 테스트: 243개, 실패 0 (`./gradlew test`, 2026-12-13, #87 반영).
 
 ### 지켜야 할 불변식
 
@@ -109,7 +109,7 @@ Recon(결제·주문 데이터 대조 및 불일치 탐지 시스템)의 처음�
 | #84 (P4) | 연속 추적, 자동 해소 | #102 | 12-12 | 완료 |
 | #85 (P6) | 원천 수집 어댑터, 수집 완전성 검증 | #104 | 12-13 | 완료 |
 | #86 (P7) | 기간 기반 정기 대조 | #105 | 12-13 | 완료 |
-| #87 (P11) | 원천 데이터 보존 기간과 정리 | - | - | **남음** |
+| #87 (P11) | 원천 데이터 보존 기간과 정리 | #106 | 12-13 | 완료 |
 
 ### 마일스톤 밖
 
@@ -155,6 +155,11 @@ Recon(결제·주문 데이터 대조 및 불일치 탐지 시스템)의 처음�
 - `recon.schedule.mode=DAILY_PERIOD`: 매일 03:00 에 어제를 수집·대조, 시작할 때 최근 7일 따라잡기, 보류가 있던 날짜는 다음 날 한 번 재대조(이전 Job 은 `SUPERSEDED`).
 - `scheduled_run.run_date UNIQUE` 로 날짜당 한 곳만 실행한다.
 
+### 원천 데이터 보존
+- `recon.retention.source-days`(기본 0 = 끔). 기간이 지난 배치의 원천 행만 지우고 배치 정보·Job·불일치·이력은 남긴다.
+- `OPEN` 불일치나 실행 중 Job 이 있는 배치는 건너뛴다. 정리된 배치로 Job 을 요청하면 409.
+- 정리할 때 `content_hash` 를 비운다. 남기면 같은 파일을 다시 올릴 때 원천 행이 없는 배치를 재사용하게 된다.
+
 ### 알림과 지표
 - 규칙: `JOB_FAILED`, `MISMATCH_SPIKE`(OPEN 100건 이상, 또는 직전 성공 대비 50% 이상 증가이며 10건 이상), `AMOUNT_GAP`(금액 차이 합계 100,000 이상).
 - 채널: `log`(기본), `slack`, `mail`. `notification_log UNIQUE(rule, job_id)`. 실패한 알림은 다시 보내지 않는다.
@@ -175,10 +180,11 @@ Recon(결제·주문 데이터 대조 및 불일치 탐지 시스템)의 처음�
 | V9 | #84 | `scope_key`, `mismatch.first_seen_job_id` |
 | V10 | #85 | `upload_batch.origin`, `period_from/to`, `expected_rows`, `expected_amount_sum`, `verified` |
 | V11 | #86 | `scheduled_run` |
+| V12 | #87 | `upload_batch.purged_at`, `retention_run` |
 
-다음 마이그레이션은 V12 이다. 적용된 파일은 고치지 않는다.
+다음 마이그레이션은 V13 이다. 적용된 파일은 고치지 않는다.
 
-현재 테이블 12개: `app_user`, `upload_batch`, `source_payment`, `source_order`, `reconciliation_job`, `mismatch`, `mismatch_status_history`, `mismatch_ai_analysis`, `mismatch_group_label`, `job_ai_summary`, `notification_log`, `scheduled_run`. [wiki-5 ERD](wiki-pages/wiki-5-erd.md) 는 초기 7개 기준이라 최신 컬럼은 마이그레이션 파일을 본다.
+현재 테이블 13개: `app_user`, `upload_batch`, `source_payment`, `source_order`, `reconciliation_job`, `mismatch`, `mismatch_status_history`, `mismatch_ai_analysis`, `mismatch_group_label`, `job_ai_summary`, `notification_log`, `scheduled_run`, `retention_run`. [wiki-5 ERD](wiki-pages/wiki-5-erd.md) 는 초기 7개 기준이라 최신 컬럼은 마이그레이션 파일을 본다.
 
 ## 5. 설정 키
 
@@ -202,6 +208,7 @@ Recon(결제·주문 데이터 대조 및 불일치 탐지 시스템)의 처음�
 | 임시 MySQL 에서 V7, V8, V9 적용 | PR #100~#102 |
 | 실제 PortOne API 호출 (요청 형식, `page.totalCount` 의 의미, 상태값), V10 의 MySQL 적용 | #85 |
 | 서버 두 대를 실제로 띄운 정기 대조 (스레드 동시 실행 테스트로만 확인), V11 의 MySQL 적용 | #86 |
+| 보존 정리의 MySQL 실행(V12, `DELETE ... LIMIT`), 대량 삭제 시 소요 시간 | #87 |
 | 실제 Slack·메일 서버로 알림 전송 | PR #100 |
 | 실제 Claude API·Ollama 서버 호출 | PR #73, #74, #88~#91 |
 | `NET`(#78), 재실행(#80) 화면을 브라우저로 확인 | PR #95, #97 |
@@ -214,7 +221,6 @@ Recon(결제·주문 데이터 대조 및 불일치 탐지 시스템)의 처음�
 
 ### 열린 이슈
 - **#23**: README 새 환경 실행 확인, 성능 요약, 아키텍처·ERD 최종본, 회고, 다음 단계 정리. 회고(README 11항, `wiki-10`)는 아직 비어 있다.
-- **#87**: `recon.retention.source-days`, 원천 행 정리(OPEN 이 남은 배치는 제외).
 - **#98**: `/upload`, `/jobs` 화면, 일괄 처리, A/B 비교 표, `docs/design-web-ui.md`.
 
 ### #82 의 후속 알림 규칙 (이슈는 닫혔지만 체크하지 않은 항목)
@@ -237,4 +243,4 @@ Recon(결제·주문 데이터 대조 및 불일치 탐지 시스템)의 처음�
 - #85 부터는 한 이슈를 **깃 풀 → 코드·문서 수정 → 커밋 → push → PR → 머지 → 이슈 체크리스트** 한 세트로 진행한다.
 
 ### 로컬에 남아 있는 미커밋 작업 (작업 PC 한정)
-`.claude/worktrees/` 의 옛 폴더 `issue-87`, `issue-98` 은 `.git` 이 없어진 경로를 가리켜 git 이 인식하지 못한다. 커밋하지 않은 작업이 남아 있을 수 있으므로 **지우지 않는다.** `issue-83`, `issue-84` 에서는 실제로 남아 있던 구현을 옮겨 재사용했다 (기준 커밋 `70cfa29`, 방법은 [wiki-9 TS-002](wiki-pages/wiki-9-troubleshooting.md)).
+`.claude/worktrees/` 의 옛 폴더 `issue-98` 은 `.git` 이 없어진 경로를 가리켜 git 이 인식하지 못한다. 커밋하지 않은 작업이 남아 있을 수 있으므로 **지우지 않는다.** `issue-83`, `issue-84` 에서는 실제로 남아 있던 구현을 옮겨 재사용했다 (기준 커밋 `70cfa29`, 방법은 [wiki-9 TS-002](wiki-pages/wiki-9-troubleshooting.md)).
