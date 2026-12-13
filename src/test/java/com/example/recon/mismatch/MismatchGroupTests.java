@@ -196,6 +196,9 @@ class MismatchGroupTests {
         String html = mvc.perform(get("/jobs/" + jobId + "/groups").with(user("u").roles("USER")))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
-        assertThat(html).contains("금액 차이 (결제가 큼)", "상태 차이 (결제 CANCELLED / 주문 PAID)", "AI 로 그룹 이름 붙이기");
+        assertThat(html).contains("금액 차이 (결제가 큼)", "상태 차이 (결제 CANCELLED / 주문 PAID)");
+        assertThat(html).doesNotContain("AI 로 그룹 이름 붙이기");   // 버튼은 ADMIN 에게만 (#98)
+        assertThat(mvc.perform(get("/jobs/" + jobId + "/groups").with(user("admin").roles("ADMIN")))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8)).contains("AI 로 그룹 이름 붙이기");
     }
 }

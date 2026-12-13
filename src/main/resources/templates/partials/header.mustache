@@ -11,8 +11,10 @@
   <div class="container">
     <a class="navbar-brand" href="/dashboard">Recon</a>
     <div class="navbar-nav me-auto">
-      <a class="nav-link" href="/dashboard">대시보드</a>
-      <a class="nav-link" href="/mismatches">불일치 목록</a>
+      <a class="nav-link{{#navDashboard}} active{{/navDashboard}}" href="/dashboard">대시보드</a>
+      {{#isAdmin}}<a class="nav-link{{#navUpload}} active{{/navUpload}}" href="/upload">업로드·실행</a>{{/isAdmin}}
+      <a class="nav-link{{#navJobs}} active{{/navJobs}}" href="/jobs">Job 이력</a>
+      <a class="nav-link{{#navMismatches}} active{{/navMismatches}}" href="/mismatches">불일치 목록</a>
     </div>
     <form class="d-flex" method="post" action="/logout">
       <input type="hidden" name="{{csrf.parameterName}}" value="{{csrf.token}}">

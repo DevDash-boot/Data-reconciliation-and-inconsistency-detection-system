@@ -1,0 +1,26 @@
+{{> partials/header}}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="mb-0">Job 이력 <small class="text-muted">최근 50건</small></h4>
+  {{#includeSuperseded}}<a class="btn btn-outline-secondary btn-sm" href="/jobs">대체된 Job 숨기기</a>{{/includeSuperseded}}
+  {{^includeSuperseded}}<a class="btn btn-outline-secondary btn-sm" href="/jobs?includeSuperseded=true">대체된 Job 포함</a>{{/includeSuperseded}}
+</div>
+<div class="table-responsive">
+<table class="table table-sm table-hover align-middle">
+  <thead><tr><th>Job</th><th>상태</th><th>전략</th><th>기간</th><th>배치(결제/주문)</th><th>시작</th><th>A</th><th>B</th>
+    <th>A 누락</th><th>B 누락</th><th>중복</th><th>값 차이</th><th></th></tr></thead>
+  <tbody>
+  {{#rows}}
+    <tr>
+      <td>#{{id}}</td>
+      <td><span class="badge text-bg-{{badge}}">{{status}}</span><div class="small text-danger">{{error}}</div></td>
+      <td>{{strategy}}</td><td>{{period}}</td><td>{{batches}}</td><td class="small">{{startedAt}}</td>
+      <td>{{totalA}}</td><td>{{totalB}}</td>
+      <td>{{missingInA}}</td><td>{{missingInB}}</td><td>{{duplicate}}</td><td>{{valueDiff}}</td>
+      <td class="text-nowrap"><a href="/mismatches?jobId={{id}}">불일치</a> · <a href="/jobs/{{id}}/groups">그룹</a> · <a href="/dashboard?jobId={{id}}">통계</a></td>
+    </tr>
+  {{/rows}}
+  {{^hasRows}}<tr><td colspan="13" class="text-muted text-center">아직 실행된 Job 이 없습니다</td></tr>{{/hasRows}}
+  </tbody>
+</table>
+</div>
+{{> partials/footer}}

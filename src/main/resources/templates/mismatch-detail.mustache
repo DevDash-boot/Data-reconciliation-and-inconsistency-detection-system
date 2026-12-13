@@ -11,9 +11,53 @@
   <tr><th>사유</th><td>{{reason}}</td></tr>
   <tr><th>메모</th><td>{{memo}}</td></tr>
 </table>
-<h6>상세 (JSON)</h6>
-<pre class="bg-light border p-3">{{diffDetail}}</pre>
+<h6>비교</h6>
+{{#hasDiffs}}
+<table class="table table-bordered w-auto">
+  <thead><tr><th>항목</th><th>결제 (A)</th><th>주문 (B)</th></tr></thead>
+  <tbody>{{#diffs}}<tr><th>{{field}}</th><td>{{a}}</td><td>{{b}}</td></tr>{{/diffs}}</tbody>
+</table>
+{{/hasDiffs}}
+<details class="mb-2"><summary class="small text-muted">원본 JSON</summary><pre class="bg-light border p-3">{{diffDetail}}</pre></details>
 <p class="text-muted small">VALUE_DIFF 는 필드별 a(결제)/b(주문) 값, DUPLICATE 는 countA/countB, MISSING 은 키가 있는 쪽(presentIn)을 보여줍니다.</p>
+
+{{#isAdmin}}
+<h6 class="mt-4">처리</h6>
+<div class="d-flex flex-wrap gap-2 align-items-center">
+  <select id="status-reason" class="form-select form-select-sm w-auto" title="무시할 때는 필수">
+    <option value="">처리 사유 (무시는 필수)</option>
+    {{#reasonOptions}}<option value="{{value}}">{{label}}</option>{{/reasonOptions}}
+  </select>
+  <input id="status-memo" class="form-control form-control-sm w-auto" maxlength="500" placeholder="메모 (선택)">
+  {{#canResolve}}<button class="btn btn-success btn-sm status-action" data-status="RESOLVED">해결 처리</button>{{/canResolve}}
+  {{#canIgnore}}<button class="btn btn-secondary btn-sm status-action" data-status="IGNORED">무시</button>{{/canIgnore}}
+  {{#canReopen}}<button class="btn btn-warning btn-sm status-action" data-status="OPEN">다시 열기</button>{{/canReopen}}
+  <span id="status-message" class="small text-danger"></span>
+</div>
+<script>
+  document.querySelectorAll('.status-action').forEach(button => button.addEventListener('click', async () => {
+    const res = await fetch('/api/mismatches/{{id}}/status', {
+      method: 'PATCH',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({status: button.dataset.status, memo: document.getElementById('status-memo').value || null,
+          reason: document.getElementById('status-reason').value || null})
+    });
+    if (res.ok) { location.reload(); return; }
+    let text = '상태 변경에 실패했습니다';
+    try { text = (await res.json()).message || text; } catch (ignored) { }
+    document.getElementById('status-message').textContent = text;
+  }));
+</script>
+{{/isAdmin}}
+
+<h6 class="mt-4">처리 이력</h6>
+<table class="table table-sm w-auto">
+  <thead><tr><th>시각</th><th>변경</th><th>처리자</th><th>사유</th><th>메모</th></tr></thead>
+  <tbody>
+  {{#history}}<tr><td>{{at}}</td><td>{{change}}</td><td>{{by}}</td><td>{{reason}}</td><td>{{memo}}</td></tr>{{/history}}
+  {{^hasHistory}}<tr><td colspan="5" class="text-muted">이력이 없습니다</td></tr>{{/hasHistory}}
+  </tbody>
+</table>
 
 <h6 class="mt-4">AI 원인 분석 <span class="badge text-bg-warning">AI 추정</span></h6>
 {{#hasAnalysis}}
@@ -29,6 +73,7 @@
 <p class="text-muted small">아직 분석하지 않았습니다.</p>
 {{/hasAnalysis}}
 {{#aiEnabled}}
+{{#isAdmin}}
 <button id="ai-analyze" class="btn btn-outline-primary btn-sm" data-refresh="{{hasAnalysis}}">{{#hasAnalysis}}다시 분석{{/hasAnalysis}}{{^hasAnalysis}}AI 원인 분석{{/hasAnalysis}}</button>
 <span id="ai-message" class="small ms-2"></span>
 <script>
@@ -55,6 +100,7 @@
     button.disabled = false;
   });
 </script>
+{{/isAdmin}}
 {{/aiEnabled}}
 {{^aiEnabled}}
 <p class="text-muted small">AI 기능이 꺼져 있습니다. (.env 의 AI_ENABLED, ANTHROPIC_API_KEY)</p>

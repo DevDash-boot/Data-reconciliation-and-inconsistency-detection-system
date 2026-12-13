@@ -195,6 +195,10 @@ class MismatchAnalysisTests {
         String html = mvc.perform(get("/mismatches/" + valueDiff.getId()).with(user("u").roles("USER")))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
-        assertThat(html).contains("AI 추정", RESULT.cause(), "다시 분석");
+        assertThat(html).contains("AI 추정", RESULT.cause());
+        assertThat(html).doesNotContain("다시 분석");   // 분석 버튼은 ADMIN 에게만 (#98)
+        assertThat(mvc.perform(get("/mismatches/" + valueDiff.getId()).with(user("admin").roles("ADMIN")))
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8))
+                .contains("다시 분석");
     }
 }
