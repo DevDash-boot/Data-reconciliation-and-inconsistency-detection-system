@@ -9,7 +9,7 @@ public final class TestDb {
 
     private static final List<String> TABLES = List.of(
             "notification_log", "mismatch_status_history", "mismatch_ai_analysis", "mismatch", "job_ai_summary", "mismatch_group_label", "reconciliation_job",
-            "source_payment", "source_order", "upload_batch", "scheduled_run");
+            "source_payment", "source_order", "upload_batch", "scheduled_run", "retention_run");
 
     private TestDb() {
     }

@@ -46,6 +46,9 @@ recon:
     portone:
       base-url: https://api.portone.io
       api-secret: ${PORTONE_API_SECRET:}
+  retention:                  # 원천 행 보존 기간 (#87)
+    source-days: 0            # 0 이면 끔. 운영 제안 90
+    cron: "0 0 4 * * *"
   schedule:
     enabled: false            # true 로 바꾸면 주기 대조가 켜진다 (#17)
     cron: "0 0 2 * * *"       # 초 분 시 일 월 요일 : 매일 02:00
