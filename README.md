@@ -60,7 +60,7 @@ CSV ─▶ [upload] 파싱·검증 ─▶ upload_batch + source_payment / source
 
 ### 준비
 - JDK 21, Docker (Docker Desktop)
-- 화면에는 CSV 업로드·대조 실행 버튼이 없습니다. **데이터 넣기와 대조 실행은 API(curl)** 로 하고, 결과는 화면에서 봅니다.
+- 업로드·대조 실행·상태 처리는 화면(ADMIN)에서도 할 수 있습니다. 아래 순서는 API(curl) 기준입니다.
 
 ### 1) 설정 파일 만들기
 ```bash
@@ -99,7 +99,7 @@ IntelliJ 에서는 `ReconApplication` 을 실행해도 됩니다. Run Configurat
 | ADMIN | `.env` 의 `ADMIN_*` (자동 생성) | 업로드, 대조 실행, 상태 변경 + 조회 |
 | USER | 로그인 화면의 회원가입(`/signup`) | 조회만 (`GET /api/**`, 화면) |
 
-화면: `/dashboard`(통계·최근 Job), `/mismatches`(불일치 목록·상세·상태 변경), `/jobs/{id}/groups`(Job 별 OPEN 불일치 패턴 묶기·일괄 처리)
+화면: `/dashboard`(통계·최근 Job), `/upload`(ADMIN, CSV 업로드·대조 실행), `/jobs`(Job 이력), `/mismatches`(목록·상세 비교 표·상태 변경·이력), `/jobs/{id}/groups`(OPEN 불일치 패턴 묶기). 일반 사용자에게는 변경 버튼이 보이지 않습니다. 설계: [docs/design-web-ui.md](docs/design-web-ui.md)
 
 ### 4) 샘플 데이터로 대조해 보기
 샘플 생성 (정답 `expected.properties` 가 함께 만들어집니다):

@@ -12,6 +12,10 @@
 </div>
 {{/aiSearchEnabled}}
 {{#canExport}}<a class="btn btn-outline-success btn-sm mb-2" href="{{exportUrl}}">CSV 내보내기</a>{{/canExport}}
+<ul class="nav nav-pills mb-2">
+  <li class="nav-item"><a class="nav-link py-1{{#openActive}} active{{/openActive}}" href="{{openUrl}}">처리 필요(OPEN)</a></li>
+  <li class="nav-item"><a class="nav-link py-1{{#allActive}} active{{/allActive}}" href="{{allUrl}}">전체</a></li>
+</ul>
 <form id="filter-form" class="row g-2 mb-3" method="get" action="/mismatches">
   <div class="col-auto">
     <input class="form-control" type="number" name="jobId" placeholder="Job ID" value="{{jobId}}">
@@ -44,14 +48,34 @@
   <div class="col-auto">
     <input class="form-control" type="date" name="to" title="발견일 끝" value="{{to}}">
   </div>
+  <div class="col-auto">
+    <select class="form-select" name="size" title="페이지 크기">
+      {{#sizeOptions}}<option value="{{value}}" {{#selected}}selected{{/selected}}>{{value}}건씩</option>{{/sizeOptions}}
+    </select>
+  </div>
   <div class="col-auto"><button class="btn btn-primary" type="submit">검색</button></div>
 </form>
 
+{{#isAdmin}}
+<div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+  <span class="small text-muted">선택 <span id="selected-count">0</span>건</span>
+  <select id="bulk-reason" class="form-select form-select-sm w-auto" title="무시할 때는 필수">
+    <option value="">처리 사유 (무시는 필수)</option>
+    {{#reasonOptions}}<option value="{{value}}">{{label}}</option>{{/reasonOptions}}
+  </select>
+  <input id="bulk-memo" class="form-control form-control-sm w-auto" maxlength="500" placeholder="메모 (선택)">
+  <button class="btn btn-outline-success btn-sm bulk-action" data-status="RESOLVED" disabled>해결 처리</button>
+  <button class="btn btn-outline-secondary btn-sm bulk-action" data-status="IGNORED" disabled>무시</button>
+  <button class="btn btn-outline-warning btn-sm bulk-action" data-status="OPEN" disabled>다시 열기</button>
+  <span id="bulk-message" class="small text-danger"></span>
+</div>
+{{/isAdmin}}
 <table class="table table-sm table-hover align-middle">
-  <thead><tr><th>ID</th><th>Job</th><th>매칭 키</th><th>유형</th><th>상태</th><th>발견 시각</th></tr></thead>
+  <thead><tr>{{#isAdmin}}<th><input class="form-check-input" type="checkbox" id="check-all" title="이 페이지 전체"></th>{{/isAdmin}}<th>ID</th><th>Job</th><th>매칭 키</th><th>유형</th><th>상태</th><th>발견 시각</th></tr></thead>
   <tbody>
   {{#rows}}
     <tr>
+      {{#isAdmin}}<td><input class="form-check-input row-check" type="checkbox" value="{{id}}"></td>{{/isAdmin}}
       <td><a href="/mismatches/{{id}}">{{id}}</a></td>
       <td>{{jobId}}</td>
       <td>{{matchKey}}</td>
@@ -60,7 +84,7 @@
       <td>{{createdAt}}</td>
     </tr>
   {{/rows}}
-  {{^hasRows}}<tr><td colspan="6" class="text-center text-muted">조건에 맞는 불일치가 없습니다</td></tr>{{/hasRows}}
+  {{^hasRows}}<tr><td colspan="{{#isAdmin}}7{{/isAdmin}}{{^isAdmin}}6{{/isAdmin}}" class="text-center text-muted">조건에 맞는 불일치가 없습니다</td></tr>{{/hasRows}}
   </tbody>
 </table>
 
@@ -106,4 +130,36 @@
   });
 </script>
 {{/aiSearchEnabled}}
+{{#isAdmin}}
+<script>
+  // 선택 일괄 처리. 전이 규칙 위반이 하나라도 있으면 서버가 전부 취소한다
+  const checks = [...document.querySelectorAll('.row-check')];
+  const actions = [...document.querySelectorAll('.bulk-action')];
+  const selected = () => checks.filter(c => c.checked).map(c => Number(c.value));
+  const refresh = () => {
+    const n = selected().length;
+    document.getElementById('selected-count').textContent = n;
+    actions.forEach(b => b.disabled = n === 0);
+  };
+  checks.forEach(c => c.addEventListener('change', refresh));
+  document.getElementById('check-all').addEventListener('change', (e) => {
+    checks.forEach(c => c.checked = e.target.checked);
+    refresh();
+  });
+  actions.forEach(button => button.addEventListener('click', async () => {
+    const ids = selected();
+    if (!confirm(ids.length + '건을 ' + button.dataset.status + ' 로 바꿉니다.')) { return; }
+    const res = await fetch('/api/mismatches/status', {
+      method: 'PATCH',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ids: ids, status: button.dataset.status, memo: document.getElementById('bulk-memo').value || null,
+          reason: document.getElementById('bulk-reason').value || null})
+    });
+    if (res.ok) { location.reload(); return; }
+    let text = '상태 변경에 실패했습니다';
+    try { text = (await res.json()).message || text; } catch (ignored) { }
+    document.getElementById('bulk-message').textContent = text;
+  }));
+</script>
+{{/isAdmin}}
 {{> partials/footer}}

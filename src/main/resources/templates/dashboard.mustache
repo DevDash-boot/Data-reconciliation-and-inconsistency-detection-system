@@ -11,6 +11,10 @@
     <div class="text-muted">전체 불일치</div><div class="display-6">{{total}}</div>
     <div class="small text-muted">보류 {{tentative}}건 별도 · <a href="/mismatches?tentative=true">보기</a></div>
   </div></div></div>
+  <div class="col-md-3"><div class="card text-center border-warning"><div class="card-body">
+    <div class="text-muted">처리 필요 (OPEN)</div><div class="display-6">{{open}}</div>
+    <a class="small" href="{{openUrl}}">바로 처리하기</a>
+  </div></div></div>
 </div>
 
 {{#showSummaryCard}}
@@ -25,14 +29,16 @@
     {{/hasSummary}}
     {{^hasSummary}}<p class="text-muted small mb-2">아직 요약이 없습니다.</p>{{/hasSummary}}
     {{#aiEnabled}}
+{{#isAdmin}}
     <button id="ai-summary" class="btn btn-outline-primary btn-sm" data-refresh="{{hasSummary}}">{{#hasSummary}}다시 요약{{/hasSummary}}{{^hasSummary}}AI 요약 만들기{{/hasSummary}}</button>
+{{/isAdmin}}
     <span id="ai-summary-message" class="small ms-2"></span>
     {{/aiEnabled}}
   </div>
 </div>
 {{#aiEnabled}}
 <script>
-  document.getElementById('ai-summary').addEventListener('click', async (e) => {
+  document.getElementById('ai-summary')?.addEventListener('click', async (e) => {
     const button = e.currentTarget;
     const message = document.getElementById('ai-summary-message');
     button.disabled = true;

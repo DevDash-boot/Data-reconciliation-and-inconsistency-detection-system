@@ -12,6 +12,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,7 @@ public class MismatchViewController {
     private final MismatchAnalysisService analysisService;
     private final NaturalSearchService naturalSearchService;
     private final MismatchGroupService groupService;
+    private final MismatchStatusService statusService;
 
     @GetMapping("/mismatches")
     public String list(@RequestParam(required = false) Long jobId,
@@ -75,6 +77,14 @@ public class MismatchViewController {
         Boolean tentativeFilter = MismatchQueryService.parseTentative(tentative);
         model.addAttribute("tentativeOnly", Boolean.TRUE.equals(tentativeFilter));
         model.addAttribute("tentativeAll", tentativeFilter == null);
+        model.addAttribute("reasonOptions", reasonOptions());
+        model.addAttribute("sizeOptions", List.of(20, 50, 100).stream()
+                .map(n -> Map.<String, Object>of("value", n, "selected", n == result.size())).toList());
+        String quick = "/mismatches" + (jobId != null ? "?jobId=" + jobId + "&" : "?");
+        model.addAttribute("openUrl", quick + "status=OPEN");
+        model.addAttribute("allUrl", jobId != null ? "/mismatches?jobId=" + jobId : "/mismatches");
+        model.addAttribute("openActive", statusFilter == MismatchStatus.OPEN);
+        model.addAttribute("allActive", statusFilter == null);
         model.addAttribute("rows", rows);
         model.addAttribute("hasRows", !rows.isEmpty());
         model.addAttribute("jobId", jobId == null ? "" : jobId);   // Mustache 는 null 값을 싫어하므로 빈 문자열
@@ -111,6 +121,26 @@ public class MismatchViewController {
         model.addAttribute("memo", m.memo() == null ? "" : m.memo());
         model.addAttribute("createdAt", String.valueOf(m.createdAt()).replace('T', ' '));
         model.addAttribute("reason", m.reason() == null ? "" : m.reason().label());
+
+        // 비교 표, 가능한 상태 변경, 처리 이력 (#98)
+        List<Map<String, Object>> diffs = DiffRows.of(m.diffDetail());
+        model.addAttribute("diffs", diffs);
+        model.addAttribute("hasDiffs", !diffs.isEmpty());
+        model.addAttribute("reasonOptions", reasonOptions());
+        model.addAttribute("canResolve", m.status().canTransitionTo(MismatchStatus.RESOLVED));
+        model.addAttribute("canIgnore", m.status().canTransitionTo(MismatchStatus.IGNORED));
+        model.addAttribute("canReopen", m.status().canTransitionTo(MismatchStatus.OPEN));
+        List<Map<String, Object>> history = new ArrayList<>();
+        for (StatusHistoryResponse h : statusService.history(id)) {
+            history.add(Map.of(
+                    "at", String.valueOf(h.changedAt()).replace('T', ' ').replaceAll("\\.\\d+$", ""),
+                    "change", h.fromStatus() + " → " + h.toStatus(),
+                    "by", h.changedBy(),
+                    "reason", h.reason() == null ? "" : h.reason().label(),
+                    "memo", h.memo() == null ? "" : h.memo()));
+        }
+        model.addAttribute("history", history);
+        model.addAttribute("hasHistory", !history.isEmpty());
 
         // AI 원인 분석 (#67): 저장된 결과가 있으면 보여 주고, 켜져 있으면 분석 버튼을 보인다
         model.addAttribute("aiEnabled", analysisService.isEnabled());
@@ -153,6 +183,11 @@ public class MismatchViewController {
         model.addAttribute("aiEnabled", groupService.isEnabled());
         model.addAttribute("maxBulk", MismatchStatusService.MAX_BULK);
         return "mismatch-groups";
+    }
+
+    private static List<Map<String, Object>> reasonOptions() {
+        return Arrays.stream(MismatchReason.values())
+                .map(r -> Map.<String, Object>of("value", r.name(), "label", r.label())).toList();
     }
 
     private static List<Map<String, Object>> options(Enum<?>[] values, Enum<?> selected) {

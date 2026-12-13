@@ -1,0 +1,123 @@
+{{> partials/header}}
+<h4 class="mb-3">업로드·대조 실행</h4>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="card h-100"><div class="card-header">1. CSV 업로드</div><div class="card-body">
+      <form id="upload-form">
+        <select class="form-select mb-2" name="type">
+          <option value="PAYMENT">결제 내역 (PAYMENT)</option>
+          <option value="ORDER">주문 (ORDER)</option>
+        </select>
+        <input class="form-control mb-2" type="file" name="file" accept=".csv" required>
+        <div class="form-check mb-2">
+          <input class="form-check-input" type="checkbox" name="force" value="true" id="upload-force">
+          <label class="form-check-label" for="upload-force">같은 파일이어도 새로 적재</label>
+        </div>
+        <button class="btn btn-primary" type="submit">업로드</button>
+      </form>
+      <div id="upload-result" class="mt-3 small"></div>
+    </div></div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card h-100"><div class="card-header">2. 대조 실행</div><div class="card-body">
+      <form id="job-form">
+        <label class="form-label small mb-0">결제 배치</label>
+        <select class="form-select mb-2" name="paymentBatchId" required>
+          {{#paymentBatches}}<option value="{{id}}">#{{id}} {{fileName}} ({{validRows}}행)</option>{{/paymentBatches}}
+        </select>
+        <label class="form-label small mb-0">주문 배치</label>
+        <select class="form-select mb-2" name="orderBatchId" required>
+          {{#orderBatches}}<option value="{{id}}">#{{id}} {{fileName}} ({{validRows}}행)</option>{{/orderBatches}}
+        </select>
+        <label class="form-label small mb-0">전략</label>
+        <select class="form-select mb-2" name="strategy">{{#strategies}}<option>{{.}}</option>{{/strategies}}</select>
+        <label class="form-label small mb-0">대조 기간 (비우면 전체)</label>
+        <div class="d-flex gap-2 mb-2">
+          <input class="form-control" type="date" name="periodFrom">
+          <input class="form-control" type="date" name="periodTo">
+        </div>
+        <label class="form-label small mb-0">날짜 경계 유예(분, 기간을 지정할 때만)</label>
+        <input class="form-control mb-2" type="number" name="graceMinutes" min="0" max="1440" placeholder="0">
+        <div class="form-check mb-2">
+          <input class="form-check-input" type="checkbox" name="force" id="job-force">
+          <label class="form-check-label" for="job-force">이미 대조했어도 다시 계산</label>
+        </div>
+        <button class="btn btn-success" type="submit">대조 실행</button>
+      </form>
+      <div id="job-result" class="mt-3 small"></div>
+    </div></div>
+  </div>
+</div>
+
+<h6>최근 업로드 배치</h6>
+<table class="table table-sm">
+  <thead><tr><th>배치</th><th>유형</th><th>출처</th><th>파일</th><th>적재</th><th>오류 행</th><th>업로드 시각</th></tr></thead>
+  <tbody>
+  {{#batches}}
+    <tr><td>#{{id}}</td><td>{{type}}</td><td>{{origin}}</td><td>{{fileName}}{{#purged}} <span class="badge text-bg-secondary">원천 정리됨</span>{{/purged}}</td><td>{{validRows}}</td><td>{{errorRows}}</td><td>{{createdAt}}</td></tr>
+  {{/batches}}
+  {{^hasBatches}}<tr><td colspan="7" class="text-muted text-center">업로드한 배치가 없습니다</td></tr>{{/hasBatches}}
+  </tbody>
+</table>
+
+<script>
+  // 파일 이름·오류 메시지는 textContent 로만 넣는다
+  const show = (id, cls, lines) => {
+    const box = document.getElementById(id);
+    box.className = 'mt-3 small ' + cls;
+    box.replaceChildren(...lines.map(text => { const d = document.createElement('div'); d.textContent = text; return d; }));
+    return box;
+  };
+  const failure = async (res) => {
+    try { return (await res.json()).message || '요청에 실패했습니다'; } catch (ignored) { return '요청에 실패했습니다 (' + res.status + ')'; }
+  };
+
+  document.getElementById('upload-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const button = e.target.querySelector('button');
+    button.disabled = true;
+    show('upload-result', 'text-muted', ['업로드 중...']);
+    const res = await fetch('/api/uploads', {method: 'POST', body: new FormData(e.target)});
+    button.disabled = false;
+    if (!res.ok) { show('upload-result', 'text-danger', [await failure(res)]); return; }
+    const r = await res.json();
+    const lines = [(r.reused ? '이미 올린 파일입니다. 기존 ' : '') + '배치 #' + r.batchId + ': 전체 ' + r.totalRows
+        + '행, 적재 ' + r.validRows + '행, 오류 ' + r.errorRows + '행'];
+    r.errors.forEach(x => lines.push('  ' + Object.values(x).join(' : ')));
+    const box = show('upload-result', r.errorRows ? 'text-warning-emphasis' : 'text-success', lines);
+    const reload = document.createElement('a');
+    reload.href = '/upload';
+    reload.textContent = '배치 목록 새로 고침';
+    box.appendChild(reload);
+  });
+
+  document.getElementById('job-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target.elements;
+    const button = e.target.querySelector('button');
+    button.disabled = true;
+    show('job-result', 'text-muted', ['대조 중...']);
+    const res = await fetch('/api/jobs', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        paymentBatchId: Number(f.paymentBatchId.value), orderBatchId: Number(f.orderBatchId.value),
+        strategy: f.strategy.value, force: f.force.checked,
+        periodFrom: f.periodFrom.value || null, periodTo: f.periodTo.value || null,
+        graceMinutes: f.graceMinutes.value ? Number(f.graceMinutes.value) : null
+      })
+    });
+    button.disabled = false;
+    if (!res.ok) { show('job-result', 'text-danger', [await failure(res)]); return; }
+    const j = await res.json();
+    const count = j.missingInA + j.missingInB + j.duplicate + j.valueDiff;
+    const box = show('job-result', 'text-success',
+        [(j.reused ? '같은 조건의 결과가 있습니다. ' : '') + 'Job #' + j.id + ' ' + j.status + ' · 불일치 ' + count + '건']);
+    const link = document.createElement('a');
+    link.href = '/mismatches?jobId=' + j.id;
+    link.textContent = '불일치 보기';
+    box.appendChild(link);
+  });
+</script>
+{{> partials/footer}}

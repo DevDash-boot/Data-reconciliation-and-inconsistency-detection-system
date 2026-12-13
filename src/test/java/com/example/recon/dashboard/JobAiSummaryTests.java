@@ -180,7 +180,10 @@ class JobAiSummaryTests {
         String html = mvc.perform(get("/dashboard").with(user("u").roles("USER")))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
-        assertThat(html).contains("Job #" + jobId + " AI 요약", RESULT.headline(), "다시 요약");
+        assertThat(html).contains("Job #" + jobId + " AI 요약", RESULT.headline());
+        assertThat(html).doesNotContain("다시 요약");   // 생성 버튼은 ADMIN 에게만 (#98)
+        assertThat(mvc.perform(get("/dashboard").with(user("admin").roles("ADMIN")))
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8)).contains("다시 요약");
 
         // 없는 Job 번호로 열어도 대시보드는 열린다
         mvc.perform(get("/dashboard?jobId=999999").with(user("u").roles("USER"))).andExpect(status().isOk());
