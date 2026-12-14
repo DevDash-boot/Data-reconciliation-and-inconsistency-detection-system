@@ -65,8 +65,10 @@ public class MismatchAiAnalysis {
     public void apply(MismatchAnalysisResult result, String analyzedBy) {
         this.cause = cut(result.cause(), CAUSE_MAX);
         this.evidence = cut(result.evidence(), EVIDENCE_MAX);
-        this.recommendation = result.recommendation() == null ? AiRecommendation.KEEP_OPEN : result.recommendation();
-        this.confidence = result.confidence() == null ? AiConfidence.LOW : result.confidence();
+        this.recommendation = AiRecommendation.fromAi(result.recommendation());
+        // 막은 권장값에 붙어 온 확신도는 근거가 없으므로 낮춘다
+        this.confidence = result.confidence() == null || result.recommendation() == AiRecommendation.IGNORED
+                ? AiConfidence.LOW : result.confidence();
         this.analyzedBy = analyzedBy;
         this.analyzedAt = LocalDateTime.now();
     }

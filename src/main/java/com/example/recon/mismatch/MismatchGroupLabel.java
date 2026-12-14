@@ -55,7 +55,7 @@ public class MismatchGroupLabel {
     public void apply(GroupLabelResult.Label label) {
         this.name = cut(label.name(), 100);
         this.description = cut(label.description(), 500);
-        this.recommendation = label.recommendation() == null ? AiRecommendation.KEEP_OPEN : label.recommendation();
+        this.recommendation = AiRecommendation.fromAi(label.recommendation());
         this.generatedAt = LocalDateTime.now();
     }
 
