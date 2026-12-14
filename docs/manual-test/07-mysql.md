@@ -146,7 +146,7 @@ if ($env:DB_NAME -ne 'recon_manual') { Write-Host '중단: DB_NAME 이 recon_man
 ```
 
 ```powershell
-.\gradlew.bat bootRun -Pxmx=1g --args="--spring.profiles.active=perf --perf.dataset=data/100k --perf.label=manual --perf.repeat=3 --perf.warmup=1"
+.\gradlew.bat bootRun -Pxmx=1g --args="--spring.profiles.active=perf --perf.dataset=data/100k --perf.confirm=recon_manual --perf.label=manual --perf.repeat=3 --perf.warmup=1"
 ```
 
 **기대**: 모든 반복이 expected 와 100% 일치. 시간은 [성능 기록](../wiki-pages/wiki-7-performance.md)과 비교한다(PC 마다 다르다). 청크는 `--perf.mode=CHUNKED` 를 덧붙인다.

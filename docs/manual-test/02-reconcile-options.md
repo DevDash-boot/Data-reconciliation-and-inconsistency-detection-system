@@ -134,7 +134,7 @@ Expect '범위를 넘는 유예' (New-ReconJob $cp $co @{ periodFrom = '2026-11-
 
 `160` 은 `73+73+20+60 - 66` 이다(2026-12-14 실행에서 확인함).
 
-> 알아둘 점: 보류는 "기간 끝에서 유예 안쪽"이라는 **위치**로 정해진다. 실제로 영영 안 들어오는 거래도 보류로 남는다 ([리뷰 결과 R-02](../CODE-REVIEW.md)).
+> 알아둘 점: 보류는 "기간 끝에서 유예 안쪽"이라는 **위치**로 정해진다. 실제로 영영 안 들어오는 거래도 보류로 남으므로 대시보드의 보류 경고를 확인한다 ([리뷰 결과 R-02](../CODE-REVIEW.md)).
 
 ---
 
@@ -160,6 +160,10 @@ Expect '처음 것이 자동 해소' (Invoke-Recon -Path "/api/mismatches?jobId=
 ```powershell
 $mm = (Invoke-Recon -Path "/api/mismatches?jobId=$($first.id)").Json.content[0]
 (Invoke-Recon -Path "/api/mismatches/$($mm.id)/history").Json | Format-Table toStatus, changedBy, memo
+```
+
+```powershell
+Expect '이전 Job 대체' (Invoke-Recon -Path "/api/jobs/$($first.id)").Json.status 'SUPERSEDED'
 ```
 
 처리자는 `system:auto`, 메모는 `Job #N 에서 해소` 다. 직접 다시 실행해도 결과가 같다.

@@ -219,7 +219,7 @@ ollama pull qwen2.5:7b        # https://ollama.com 설치 후 (약 4.7GB)
 |---|---|---|---|
 | POST | `/api/uploads` | ADMIN | CSV 업로드 (`type=PAYMENT\|ORDER`, `file`, 헤더가 다르면 `mapping` JSON). 새로 적재 201, 같은 파일·매핑이면 기존 배치 200(`reused`). `force=true` 면 중복도 적재 |
 | POST | `/api/uploads/mapping-suggestion` | ADMIN | AI 컬럼 매핑 제안 (`type`, `file`). 적재하지 않음. 헤더가 표준이면 AI 를 부르지 않음 |
-| GET | `/api/uploads` | USER | 업로드 이력 (`origin`, `periodFrom`, `periodTo`, `verified` 포함) |
+| GET | `/api/uploads` | USER | 업로드 이력 (`origin`, `periodFrom`, `periodTo`, `verified` 포함). 최신 것부터 `limit`(기본 200, 최대 1000)건 |
 | POST | `/api/ingest?type&from&to` | ADMIN | 기간의 원천 데이터를 수집해 적재 (31일 이내). 새 배치 201, 같은 내용 200, 실패 502 `INGEST_FAILED` |
 | GET | `/api/scheduled-runs?from&to` | USER | 날짜별 정기 대조 기록 (비우면 최근 30일) |
 | POST | `/api/jobs` | ADMIN | 대조 실행 (`strategy`, `mode`, `force`, `periodFrom`, `periodTo`, `graceMinutes`) — 새로 실행 201, 재사용 200. 기간은 `yyyy-MM-dd` 양 끝 포함(둘 다 지정), 비우면 배치 전체. `graceMinutes`(0~1440, 기본 0)는 기간과 함께 지정하며, 기간 앞뒤로 그만큼 넓게 읽고 키의 가장 이른 시각이 기간 안인 키만 보고. 기간 끝에서 유예 안쪽의 짝 없는 건은 보류(`tentative`, 사유 `CUTOFF`) |
@@ -243,9 +243,11 @@ ollama pull qwen2.5:7b        # https://ollama.com 설치 후 (약 4.7GB)
 | POST | `/api/jobs/{id}/mismatch-groups/ai-labels` | ADMIN | 그룹에 AI 이름 붙이기 (`refresh`) |
 | GET | `/api/jobs/{id}/mismatch-groups/ids?key=` | USER | 그룹의 OPEN id (일괄 변경용, 최대 1000, `truncated`) |
 
+API 를 `curl -u` 처럼 HTTP Basic 으로 부를 때는 CSRF 토큰이 필요 없다. 화면에서 로그인한 세션이나 브라우저(`Origin` 헤더가 있는 요청)에서 상태를 바꾸는 요청은 `X-CSRF-TOKEN` 이 필요하며 화면이 자동으로 붙인다.
+
 ### 불일치 연속 추적과 자동 해소
 
-기간을 지정한 Job 이 성공하면 같은 범위(전략 + 기간)의 직전 성공 Job 과 자동으로 비교한다. 대체된 Job 은 후보에서 뺀다.
+기간을 지정한 Job 이 성공하면 같은 범위(전략 + 기간)의 직전 성공 Job 과 자동으로 비교한다. 대체된 Job 은 후보에서 뺀다. 이어받기가 끝나면 직전 Job 은 `SUPERSEDED` 가 되어, 남은 불일치가 두 번 보이지 않는다.
 
 - 직전 `OPEN` 인데 이번에 없는 키는 `RESOLVED` (`system:auto`, "Job #N 에서 해소")
 - 직전 `IGNORED`/`RESOLVED` 이고 이번에도 같은 키·같은 유형이면 같은 상태와 사유를 이어받는다
@@ -267,7 +269,7 @@ ollama pull qwen2.5:7b        # https://ollama.com 설치 후 (약 4.7GB)
 ## 7. 성능
 
 > 측정 환경: Windows 11, CPU 20코어, RAM 16GB, JDK 21.0.12.1, MySQL 8.0.24, -Xmx1g (100만 측정만 -Xmx4g)
-> 측정 방법: `./gradlew bootRun -Pxmx=1g --args="--spring.profiles.active=perf --perf.dataset=data/100k --perf.label=..."`
+> 측정 방법: `./gradlew bootRun -Pxmx=1g --args="--spring.profiles.active=perf --perf.dataset=data/100k --perf.confirm=recon_perf --perf.label=..."`
 > 3회 평균, 워밍업 1회 제외, 모든 실행에서 expected 와 100% 일치 확인
 
 **핵심 개선 (Before → After)**
@@ -311,7 +313,7 @@ JDBC batch 로 업로드 적재는 10만 건에서 80.9%(39.8초 → 7.6초), 10
 - 알려진 결함과 개선점은 [코드 리뷰 결과](docs/CODE-REVIEW.md) 를 봅니다.
 - 실제 PortOne, Slack·메일, Claude API 호출은 확인하지 않았습니다. 로컬 Ollama 와 MySQL 은 [수동 테스트](docs/manual-test/README.md)에서 확인했습니다 (2026-12-14).
 - 지원하지 않는 것: 퍼지(유사) 매칭, Excel 입력, 분할 결제. Job 은 동기 실행이고 업로드는 파일 전체를 메모리에 읽습니다.
-- 다음 단계: CSRF 적용, 알림 후속 규칙(`RUN_MISSED`, `INGEST_FAILED`, `CARRY_OVER_FAILED`), Testcontainers 로 MySQL 전용 경로 검증, 업로드 스트리밍, 비동기 Job 과 진행률, 퍼지 매칭, Excel 입력
+- 다음 단계: 알림 후속 규칙(`RUN_MISSED`, `INGEST_FAILED`, `CARRY_OVER_FAILED`), Testcontainers 로 MySQL 전용 경로 검증, 업로드 스트리밍, 비동기 Job 과 진행률, 퍼지 매칭, Excel 입력
 
 > 실무 운영에 필요한 기능은 **[실무 적용 로드맵(M6)](docs/design-production-roadmap.md)** 에 이슈 단위(P0~P11)로 정리했습니다. P0~P11 을 구현했습니다. 전체 이력은 [프로젝트 전체 기록](docs/PROJECT-RECORD.md)을 봅니다.
 

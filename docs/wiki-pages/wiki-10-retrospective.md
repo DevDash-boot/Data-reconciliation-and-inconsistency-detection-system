@@ -33,10 +33,10 @@
 - M6 이후 성능은 10만 건만 다시 측정했고 100만 건은 다시 재지 않았다.
 - MySQL 전용 경로(`CHUNKED` 등)의 자동 테스트가 없다.
 - 실제 PortOne·Slack·메일·Claude API 는 호출해 보지 못했다.
-- 코드 리뷰에서 찾은 항목이 남아 있다([CODE-REVIEW.md](../CODE-REVIEW.md)).
+- 코드 리뷰 항목은 마지막에 몰아서 고쳤다(#116). PortOne 응답 해석(R-05)은 테스트 계정이 없어 남아 있다([CODE-REVIEW.md](../CODE-REVIEW.md)).
 
 ## 다음 단계
-- 코드 리뷰 항목 처리: CSRF(R-04)와 추적 중인 산출물(R-07) 먼저, 다음으로 보류 잔류(R-02)와 중복 표시(R-03)
+- PortOne 테스트 채널로 100건 초과 수집 확인(R-05)
 - 알림 후속 규칙: `RUN_MISSED`, `INGEST_FAILED`, `CARRY_OVER_FAILED`
 - Testcontainers 로 MySQL 전용 경로 검증
 - 업로드 스트리밍, 키 해시 컬럼을 저장해 청크를 범위 조회로 바꾸기

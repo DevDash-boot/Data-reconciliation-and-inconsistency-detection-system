@@ -35,6 +35,7 @@ public class DashboardViewController {
         model.addAttribute("jobId", jobId == null ? "" : jobId);
         model.addAttribute("total", s.total());
         model.addAttribute("tentative", s.tentative());
+        model.addAttribute("hasTentative", s.tentative() > 0);
         model.addAttribute("open", s.byStatus().getOrDefault("OPEN", 0L));
         model.addAttribute("openUrl", "/mismatches?status=OPEN" + (jobId == null ? "" : "&jobId=" + jobId));
         model.addAttribute("scopeLabel", jobId == null ? "전체 Job" : "Job #" + jobId);

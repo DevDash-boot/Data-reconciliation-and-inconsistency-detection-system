@@ -6,6 +6,13 @@
   <div class="col-auto"><button class="btn btn-primary" type="submit">조회</button></div>
 </form>
 
+{{#hasTentative}}
+<div class="alert alert-warning">
+  보류 {{tentative}}건이 집계에서 빠져 있습니다. 날짜 끝 무렵의 짝 없는 건이라 알림에도 들어가지 않으니 확인하세요.
+  <a class="alert-link" href="/mismatches?tentative=true">보류 건 보기</a>
+</div>
+{{/hasTentative}}
+
 <div class="row mb-4">
   <div class="col-md-3"><div class="card text-center"><div class="card-body">
     <div class="text-muted">전체 불일치</div><div class="display-6">{{total}}</div>

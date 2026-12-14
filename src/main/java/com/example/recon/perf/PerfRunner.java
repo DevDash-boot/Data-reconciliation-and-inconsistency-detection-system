@@ -14,21 +14,24 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Profile;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * 성능 측정 실행기. perf 프로파일에서만 동작한다.
  *
- *  ./gradlew bootRun -Pxmx=1g --args="--spring.profiles.active=perf --perf.dataset=data/100k --perf.label=baseline"
+ *  ./gradlew bootRun -Pxmx=1g --args="--spring.profiles.active=perf --perf.dataset=data/100k --perf.confirm=recon_perf --perf.label=baseline"
  *
  * 옵션
  *  --perf.dataset=data/100k   (필수) generateSample 로 만든 폴더
+ *  --perf.confirm=recon_perf  (필수) 지워도 되는 DB 이름
  *  --perf.label=baseline      표에 찍을 방식 이름
  *  --perf.repeat=3            측정 횟수 (평균 계산)
  *  --perf.warmup=1            버리는 워밍업 횟수
@@ -65,6 +68,8 @@ public class PerfRunner implements ApplicationRunner {
 
         Path dir = Path.of(dataset);
         SampleDataGenerator.Expected expected = SampleDataGenerator.readExpected(dir);
+        requireConfirm(option(args, "perf.confirm", null),
+                jdbc.execute((ConnectionCallback<String>) Connection::getCatalog));
 
         printEnvironment();
         System.out.println();
@@ -127,6 +132,14 @@ public class PerfRunner implements ApplicationRunner {
                 job.timingsMs().getOrDefault("compareMs", 0L),
                 job.timingsMs().getOrDefault("saveMs", 0L),
                 ms(t3 - t0), ok);
+    }
+
+    /** 측정은 원천·Job·불일치를 모두 지우므로, 지울 DB 이름을 그대로 적어야 시작한다. (#116) */
+    public static void requireConfirm(String confirm, String dbName) {
+        if (dbName == null || !dbName.equalsIgnoreCase(confirm)) {
+            throw new IllegalStateException("성능 측정은 DB '" + dbName + "' 의 데이터를 지웁니다. 지워도 되면 "
+                    + "--perf.confirm=" + dbName + " 를 붙여 실행하세요");
+        }
     }
 
     private void clean() {
