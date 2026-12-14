@@ -3,7 +3,7 @@
 ## 측정 방법 (매번 똑같이)
 
 ```powershell
-.\gradlew.bat bootRun -Pxmx=1g --args="--spring.profiles.active=perf --perf.dataset=data/100k --perf.label=engine-v1"
+.\gradlew.bat bootRun -Pxmx=1g --args="--spring.profiles.active=perf --perf.dataset=data/100k --perf.confirm=recon_perf --perf.label=engine-v1"
 ```
 
 - 데이터셋은 아래 [측정 데이터셋](#측정-데이터셋--11) 의 `data/10k`, `data/100k`, `data/1m` 폴더를 쓴다

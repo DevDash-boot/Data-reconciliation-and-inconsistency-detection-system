@@ -2,6 +2,7 @@ package com.example.recon.upload;
 
 import com.example.recon.common.exception.BadRequestException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -79,10 +80,14 @@ public class UploadController {
 
     private static final JsonMapper MAPPING_JSON = JsonMapper.builder().build();
 
+    /** 최신 것부터 limit 건. 배치가 쌓여도 응답이 커지지 않게 상한을 둔다. (#116) */
     @GetMapping
-    public List<UploadBatchResponse> list() {
-        return batchRepository.findAll(Sort.by(Sort.Direction.DESC, "id"))
-                .stream().map(UploadBatchResponse::from).toList();
+    public List<UploadBatchResponse> list(@RequestParam(value = "limit", defaultValue = "200") int limit) {
+        if (limit < 1 || limit > 1000) {
+            throw new BadRequestException("limit 은 1 ~ 1000 이어야 합니다: " + limit);
+        }
+        return batchRepository.findAll(PageRequest.of(0, limit, Sort.by(Sort.Direction.DESC, "id")))
+                .getContent().stream().map(UploadBatchResponse::from).toList();
     }
 
     private UploadType parseType(String type) {

@@ -67,7 +67,11 @@ class MismatchAnalysisTests {
         Long jobId = jobService.run(JobRequest.of(b.paymentBatchId(), b.orderBatchId(), "EXACT")).id();
         valueDiff = mismatchRepository.findByJobId(jobId).stream()
                 .filter(m -> m.getType() == MismatchType.VALUE_DIFF).findFirst().orElseThrow();
-        mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        // 화면 로그인 요청처럼 CSRF 토큰을 붙인다 (#116)
+        mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity())
+                .defaultRequest(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf()))
+                .build();
         when(aiClient.isEnabled()).thenReturn(true);
     }
 

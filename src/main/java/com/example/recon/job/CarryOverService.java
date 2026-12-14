@@ -41,6 +41,11 @@ public class CarryOverService {
         }
         int resolved = statusService.resolveGone(previousId, jobId);
         int inherited = statusService.inherit(previousId, jobId, "Job #" + previousId + " 의 처리 이어받음");
+        // 직전 Job 을 남겨 두면 남은 OPEN 이 두 Job 에 겹쳐 보인다. 이어받기와 같은 트랜잭션이라 실패하면 그대로 남는다 (#116)
+        jobRepository.findById(previousId).ifPresent(previous -> {
+            previous.markSuperseded();
+            previous.supersededBy(jobId);
+        });
         return new CarryOverResult(jobId, previousId, resolved, inherited);
     }
 }

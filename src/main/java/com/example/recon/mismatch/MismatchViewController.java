@@ -59,7 +59,7 @@ public class MismatchViewController {
             row.put("matchKey", m.matchKey());
             row.put("type", m.type().name());
             row.put("status", m.status().name());
-            row.put("createdAt", String.valueOf(m.createdAt()).replace('T', ' '));
+            row.put("createdAt", toSeconds(m.createdAt()));
             row.put("tentative", m.tentative());
             rows.add(row);
         }
@@ -119,7 +119,7 @@ public class MismatchViewController {
         model.addAttribute("diffDetail", m.diffDetail() == null ? "" : m.diffDetail());
         model.addAttribute("resolvedBy", m.resolvedBy() == null ? "" : m.resolvedBy());
         model.addAttribute("memo", m.memo() == null ? "" : m.memo());
-        model.addAttribute("createdAt", String.valueOf(m.createdAt()).replace('T', ' '));
+        model.addAttribute("createdAt", toSeconds(m.createdAt()));
         model.addAttribute("reason", m.reason() == null ? "" : m.reason().label());
 
         // 비교 표, 가능한 상태 변경, 처리 이력 (#98)
@@ -199,5 +199,10 @@ public class MismatchViewController {
             list.add(o);
         }
         return list;
+    }
+
+    /** 화면 표시용: 소수점 이하는 보여 주지 않는다 */
+    private static String toSeconds(Object time) {
+        return String.valueOf(time).replace('T', ' ').replaceAll("\\.\\d+$", "");
     }
 }

@@ -22,4 +22,17 @@
     </form>
   </div>
 </nav>
+<script>
+  // 상태를 바꾸는 요청에 CSRF 토큰을 붙인다 (#116)
+  (() => {
+    const csrfToken = '{{csrf.token}}';
+    const plainFetch = window.fetch.bind(window);
+    window.fetch = (url, options = {}) => {
+      if (!['GET', 'HEAD'].includes((options.method || 'GET').toUpperCase())) {
+        options.headers = Object.assign({'X-CSRF-TOKEN': csrfToken}, options.headers);
+      }
+      return plainFetch(url, options);
+    };
+  })();
+</script>
 <div class="container">

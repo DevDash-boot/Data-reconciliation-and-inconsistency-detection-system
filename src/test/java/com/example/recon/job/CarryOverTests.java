@@ -95,12 +95,28 @@ class CarryOverTests {
         assertThat(row(second, "O-4")).containsEntry("STATUS", "OPEN").containsEntry("FIRST_SEEN_JOB_ID", first.id());
 
         statusService.change(id(second, "O-2"), "OPEN", "다시 확인", "lee");
-        statusService.change(id(first, "O-1"), "OPEN", "다시 확인", "lee");
+        // 이전 Job 은 대체됐으므로 그쪽 불일치는 바꿀 수 없다 (#116)
+        assertThatThrownBy(() -> statusService.change(id(first, "O-1"), "OPEN", "다시 확인", "lee"))
+                .isInstanceOf(com.example.recon.common.exception.ConflictException.class);
         CarryOverResult again = carryOverService.carryOver(second.id());
         assertThat(again.resolved()).isZero();
         assertThat(again.inherited()).isZero();
         assertThat(row(second, "O-2")).containsEntry("STATUS", "OPEN");
-        assertThat(row(first, "O-1")).containsEntry("STATUS", "OPEN");
+        assertThat(row(first, "O-1")).containsEntry("STATUS", "RESOLVED");
+    }
+
+    private Map<String, Object> job(JobResponse job) {
+        return jdbc.queryForMap("SELECT status, superseded_by_job_id FROM reconciliation_job WHERE id = ?", job.id());
+    }
+
+    @Test
+    @DisplayName("같은 전략·기간의 새 Job 이 성공하면 직전 Job 을 대체한다 (#116)")
+    void supersedesPreviousOfSameScope() {
+        JobResponse first = first();
+        JobResponse second = second();
+
+        assertThat(job(first)).containsEntry("STATUS", "SUPERSEDED").containsEntry("SUPERSEDED_BY_JOB_ID", second.id());
+        assertThat(job(second)).containsEntry("STATUS", "SUCCESS");
     }
 
     @Test
@@ -117,6 +133,7 @@ class CarryOverTests {
         assertThat(second.status()).isEqualTo("SUCCESS");
         assertThat(row(first, "O-1")).containsEntry("STATUS", "OPEN");
         assertThat(row(second, "O-2")).containsEntry("STATUS", "OPEN").containsEntry("FIRST_SEEN_JOB_ID", null);
+        assertThat(job(first)).as("이어받지 못하면 대체하지 않는다").containsEntry("STATUS", "SUCCESS");
 
         org.mockito.Mockito.reset(historyRepository);
         CarryOverResult result = carryOverService.carryOver(second.id());

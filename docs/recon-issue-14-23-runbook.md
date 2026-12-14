@@ -138,7 +138,7 @@ git switch -c feature/18-mismatch-search-record
 1) 100만 건 대조 결과를 DB에 남깁니다(불일치 8만 건). 서버 탭은 끄세요.
 
 ```powershell
-.\gradlew.bat bootRun "-Pxmx=1g" "--args=--spring.profiles.active=perf --perf.dataset=$ds/1m --perf.label=list-api --perf.repeat=1 --perf.warmup=0"
+.\gradlew.bat bootRun "-Pxmx=1g" "--args=--spring.profiles.active=perf --perf.dataset=$ds/1m --perf.confirm=recon --perf.label=list-api --perf.repeat=1 --perf.warmup=0"
 ```
 
 2) 서버를 켜고, 같은 배치에 AMOUNT_ONLY Job을 하나 더 만들어 총 불일치를 10만 건 이상으로 만듭니다.
