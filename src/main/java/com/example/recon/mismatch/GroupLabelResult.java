@@ -16,7 +16,7 @@ public record GroupLabelResult(
             String name,
             @JsonPropertyDescription("추정 원인과 확인할 점. 한국어 2문장 이내. 추정이면 추정이라고 쓴다")
             String description,
-            @JsonPropertyDescription("권장 최종 처리: RESOLVED, IGNORED, KEEP_OPEN")
+            @JsonPropertyDescription("권장 최종 처리: RESOLVED, KEEP_OPEN")
             AiRecommendation recommendation) {
     }
 }

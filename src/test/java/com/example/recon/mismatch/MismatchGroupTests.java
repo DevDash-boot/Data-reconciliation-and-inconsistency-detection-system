@@ -154,6 +154,20 @@ class MismatchGroupTests {
     }
 
     @Test
+    @DisplayName("AI 가 그룹 무시를 권해도 KEEP_OPEN 으로 저장한다 (#111)")
+    void ignoredLabelBecomesKeepOpen() {
+        when(aiClient.ask(anyString(), anyString(), eq(GroupLabelResult.class))).thenAnswer(inv ->
+                new GroupLabelResult(groupService.groups(jobId).groups().stream()
+                        .map(g -> new GroupLabelResult.Label(g.key(), "이름", "설명", AiRecommendation.IGNORED))
+                        .toList()));
+
+        MismatchGroupsResponse res = groupService.label(jobId, false);
+
+        assertThat(res.groups()).isNotEmpty()
+                .allMatch(g -> g.aiRecommendation() == AiRecommendation.KEEP_OPEN);
+    }
+
+    @Test
     @DisplayName("AI 가 꺼져 있어도 규칙 그룹은 보이고, 이름 붙이기만 503")
     void disabled() {
         when(aiClient.isEnabled()).thenReturn(false);

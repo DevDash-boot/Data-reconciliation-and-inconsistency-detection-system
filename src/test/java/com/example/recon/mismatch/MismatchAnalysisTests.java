@@ -96,6 +96,27 @@ class MismatchAnalysisTests {
     }
 
     @Test
+    @DisplayName("AI 가 무시를 권해도 KEEP_OPEN 과 낮은 확신도로 저장한다 (#111)")
+    void ignoredIsNeverRecommended() {
+        when(aiClient.ask(anyString(), anyString(), eq(MismatchAnalysisResult.class))).thenReturn(
+                new MismatchAnalysisResult("원인", "근거", AiRecommendation.IGNORED, AiConfidence.HIGH));
+
+        MismatchAnalysisResponse res = analysisService.analyze(valueDiff.getId(), false, "admin");
+
+        assertThat(res.recommendation()).isEqualTo(AiRecommendation.KEEP_OPEN);
+        assertThat(res.confidence()).isEqualTo(AiConfidence.LOW);
+    }
+
+    @Test
+    @DisplayName("프롬프트는 무시를 선택지로 주지 않고, 데이터에 없는 값을 쓰지 말라고 한다 (#111)")
+    void promptDoesNotOfferIgnore() {
+        assertThat(MismatchAnalysisPrompt.SYSTEM)
+                .doesNotContain("IGNORED")
+                .contains("diff 에 없는 상태 값");
+        assertThat(MismatchGroupPrompt.SYSTEM).doesNotContain("IGNORED");
+    }
+
+    @Test
     @DisplayName("이미 분석한 불일치는 AI 를 다시 부르지 않고, refresh 일 때만 다시 부른다")
     void cachedUnlessRefresh() {
         when(aiClient.ask(anyString(), anyString(), eq(MismatchAnalysisResult.class))).thenReturn(RESULT);

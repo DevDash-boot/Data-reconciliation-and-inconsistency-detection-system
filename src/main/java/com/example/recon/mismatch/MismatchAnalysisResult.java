@@ -8,7 +8,7 @@ public record MismatchAnalysisResult(
         String cause,
         @JsonPropertyDescription("판단 근거. 데이터의 값(금액, 상태, 건수 등)을 그대로 인용한다. 한국어 3문장 이내")
         String evidence,
-        @JsonPropertyDescription("권장 최종 처리: RESOLVED(맞춰야 할 차이), IGNORED(처리 불필요한 정상 차이), KEEP_OPEN(판단 어려움)")
+        @JsonPropertyDescription("권장 최종 처리: RESOLVED(맞춰야 할 차이), KEEP_OPEN(판단 어려움, 사람이 확인)")
         AiRecommendation recommendation,
         @JsonPropertyDescription("이 추정의 확신도")
         AiConfidence confidence) {

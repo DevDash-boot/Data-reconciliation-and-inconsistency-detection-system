@@ -93,7 +93,7 @@ Ollama 를 켜 두었는데 서버가 떠 있지 않으면 버튼은 보이고, 
   |---|---|
   | `cause` | 추정 원인 (2문장 이내) |
   | `evidence` | 판단에 쓴 값 인용 |
-  | `recommendation` | `RESOLVED` / `IGNORED` / `KEEP_OPEN` |
+  | `recommendation` | `RESOLVED` / `KEEP_OPEN` (AI 가 `IGNORED` 로 답해도 `KEEP_OPEN` 으로 저장하고 확신도는 `LOW`, #111. 그룹 권장 처리도 같다) |
   | `confidence` | `LOW` / `MEDIUM` / `HIGH` |
 
 - 저장: `mismatch_ai_analysis` (불일치당 1행, `mismatch_id` UNIQUE, FK 없음 — 이력 테이블과 같은 이유). Job 을 force 재실행하면 `JobCleanup` 이 함께 지운다

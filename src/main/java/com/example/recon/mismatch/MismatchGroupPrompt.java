@@ -13,7 +13,7 @@ final class MismatchGroupPrompt {
             - a 는 외부 결제(PortOne), b 는 내부 주문이다.
             - MISSING_IN_A: 주문은 있는데 결제가 없다. MISSING_IN_B: 결제는 됐는데 주문이 없다.
             - DUPLICATE: 한쪽에 같은 키가 2건 이상. VALUE_DIFF: 금액이나 상태가 다르다 (필드별 a, b 값).
-            - 권장 처리: RESOLVED(맞춰야 할 차이), IGNORED(처리할 필요 없는 정상 차이), KEEP_OPEN(판단 어려움)
+            - 권장 처리: RESOLVED(맞춰야 할 차이), KEEP_OPEN(판단 어려움, 사람이 확인)
 
             규칙
             - group_key 는 입력 값을 그대로 돌려준다. 입력에 없는 그룹을 만들지 않는다.
