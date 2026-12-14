@@ -20,13 +20,13 @@ Expect '틀린 비밀번호' (Invoke-Recon -Path /api/jobs -User "$($env:ADMIN_U
 **USER 계정 만들기** (브라우저)
 
 1. `http://localhost:8099/signup` 접속
-2. 아이디 `viewer1`, 비밀번호 8자 이상 입력 → **가입**
+2. 아이디 `viewer1`, 비밀번호 `admin1234`(로컬 시험용 임시 값) 입력 → **가입**
 3. `가입되었습니다. 로그인해 주세요` 가 보이면 성공
 
 **USER 권한 확인**
 
 ```powershell
-$userPw = Read-Host 'viewer1 비밀번호'
+$userPw = 'admin1234'
 Expect 'USER 조회' (Invoke-Recon -Path /api/jobs -User "viewer1:$userPw").Code 200
 Expect 'USER 대조 실행 거부' (Invoke-Recon -Method POST -Path /api/jobs -Body @{ paymentBatchId = 1; orderBatchId = 2 } -User "viewer1:$userPw").Code 403
 Expect 'USER 업로드 화면 거부' (Invoke-Recon -Path /upload -User "viewer1:$userPw").Code 403
@@ -108,7 +108,7 @@ $job1 = $j.Json.id
 Expect '상태 코드' $j.Code 201
 Expect '상태' $j.Json.status 'SUCCESS'
 Expect '누락A/누락B/중복/값차이' (Get-Counts $j.Json) '200/200/100/300'
-$j.Json.timings
+$j.Json.timingsMs
 ```
 
 **기대 결과**: `loadMs`, `compareMs`, `saveMs` 시간이 함께 나온다.
@@ -234,13 +234,13 @@ $s.byType
 
 | ID | 항목 | 결과 | 비고 |
 |---|---|---|---|
-| BASIC-01 | 권한 |  |  |
-| BASIC-02 | 업로드 |  |  |
-| BASIC-03 | 오류 행·헤더 |  |  |
-| BASIC-04 | 정답 비교 |  |  |
-| BASIC-05 | 전략 |  |  |
-| BASIC-06 | 멱등성 |  |  |
-| BASIC-07 | 조회·필터 |  |  |
-| BASIC-08 | 상태 변경 |  |  |
-| BASIC-09 | 대시보드 |  |  |
-| BASIC-10 | 업로드 이력 |  |  |
+| BASIC-01 | 권한 | PASS | 2026-12-14, H2 |
+| BASIC-02 | 업로드 | PASS | 10043 / 10057 행 |
+| BASIC-03 | 오류 행·헤더 | PASS | 긴 키는 해당 행만 오류 |
+| BASIC-04 | 정답 비교 | PASS | `200/200/100/300` |
+| BASIC-05 | 전략 | PASS | AMOUNT_ONLY `200/200/100/149` |
+| BASIC-06 | 멱등성 | PASS |  |
+| BASIC-07 | 조회·필터 | PASS |  |
+| BASIC-08 | 상태 변경 | PASS | 일괄 변경은 전부 또는 전무 |
+| BASIC-09 | 대시보드 | PASS | 해결 3, OPEN 797 |
+| BASIC-10 | 업로드 이력 | PASS |  |
