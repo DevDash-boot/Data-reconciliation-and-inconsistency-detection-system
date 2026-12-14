@@ -270,6 +270,15 @@ ollama pull qwen2.5:7b        # https://ollama.com 설치 후 (약 4.7GB)
 > 측정 방법: `./gradlew bootRun -Pxmx=1g --args="--spring.profiles.active=perf --perf.dataset=data/100k --perf.label=..."`
 > 3회 평균, 워밍업 1회 제외, 모든 실행에서 expected 와 100% 일치 확인
 
+**핵심 개선 (Before → After)**
+
+| 개선 | Before | After | 효과 |
+|---|---|---|---|
+| JDBC batch, 10만 건 합계 | 45.4초 | 11.4초 | 74.9% 단축 |
+| JDBC batch, 100만 건 합계 (-Xmx4g) | 505.8초 | 112.2초 | 77.8% 단축 |
+| 청크 처리, 100만 건에서 통과한 최소 힙 | 768MB (IN_MEMORY) | 384MB (CHUNKED 16) | 50% 감소, 대조 구간은 4.8초 → 18.4초 |
+
+
 | 데이터 규모 | 방식 | 업로드 적재 | 대조 | 결과 저장 | 합계 | 비고 |
 |---|---|---|---|---|---|---|
 | 10만 | baseline (JPA saveAll) | 39.8초 | 3.5초 | 1.8초 | 45.4초 | 3회 평균 |
@@ -279,11 +288,11 @@ ollama pull qwen2.5:7b        # https://ollama.com 설치 후 (약 4.7GB)
 | 10만 | JDBC batch (rewrite off, size 1000) | 23.0초 | 3.5초 | 1.1초 | 27.8초 | 3회 평균, rewriteBatchedStatements=false |
 | 100만 | baseline (JPA saveAll) | 442.7초 | 39.5초 | 20.3초 | 505.8초 | -Xmx4g 1회 측정, -Xmx1g 에서는 OOM |
 | 100만 | JDBC batch (size 1000) | 70.5초 | 35.7초 | 3.2초 | 112.2초 | -Xmx4g 1회 측정 |
-| 100만 | CHUNKED (16) | - | - | - | - | 힙 -Xmx 제한 |
+| 100만 | CHUNKED (16) | 146.1초 | 18.4초 | 5.8초 | 170.5초 | -Xmx384m 1회, MySQL 8.0.46 (위 행들과 DB 가 달라 시간 비교 불가) |
 
 JDBC batch 로 업로드 적재는 10만 건에서 80.9%(39.8초 → 7.6초), 100만 건에서 84.1%(442.7초 → 70.5초) 줄었고 합계는 각각 74.9%, 77.8% 줄었습니다. batch size 는 1000 과 5000 이 같고 500 은 약 10% 느려 기본값 1000 을 유지했습니다. `rewriteBatchedStatements=false` 면 업로드가 약 3배 느려집니다.
 
-상세 기록과 분석: [성능 측정 기록](docs/wiki-pages/wiki-7-performance.md). 위 수치는 M6(#76~#87) 이전 코드로 측정했고, 이후 다시 측정하지 않았습니다.
+상세 기록과 분석: [성능 측정 기록](docs/wiki-pages/wiki-7-performance.md). 위 표는 M6(#76~#87) 이전 코드로 측정했습니다. M6 이후에는 10만 건만 다시 측정했고(2026-12-14, Docker MySQL 8.0) 합계 11.6초(업로드 10.3, 대조 0.7, 저장 0.6)였습니다. DB 가 달라 위 값과 직접 비교하지 않습니다.
 
 ## 8. 설계 결정 (요약)
 
@@ -301,5 +310,15 @@ JDBC batch 로 업로드 적재는 10만 건에서 80.9%(39.8초 → 7.6초), 10
 
 - 알려진 결함과 개선점은 [코드 리뷰 결과](docs/CODE-REVIEW.md) 를 봅니다.
 - 실제 PortOne, Slack·메일, Claude API 호출은 확인하지 않았습니다. 로컬 Ollama 와 MySQL 은 [수동 테스트](docs/manual-test/README.md)에서 확인했습니다 (2026-12-14).
+- 지원하지 않는 것: 퍼지(유사) 매칭, Excel 입력, 분할 결제. Job 은 동기 실행이고 업로드는 파일 전체를 메모리에 읽습니다.
+- 다음 단계: CSRF 적용, 알림 후속 규칙(`RUN_MISSED`, `INGEST_FAILED`, `CARRY_OVER_FAILED`), Testcontainers 로 MySQL 전용 경로 검증, 업로드 스트리밍, 비동기 Job 과 진행률, 퍼지 매칭, Excel 입력
 
 > 실무 운영에 필요한 기능은 **[실무 적용 로드맵(M6)](docs/design-production-roadmap.md)** 에 이슈 단위(P0~P11)로 정리했습니다. P0~P11 을 구현했습니다. 전체 이력은 [프로젝트 전체 기록](docs/PROJECT-RECORD.md)을 봅니다.
+
+## 10. 회고
+
+- **가장 어려웠던 문제:** 적재 병목(JDBC batch 로 해결), 100만 건 메모리(청크 처리), 다시 대조할 때의 이력 연결(직전 Job 과 이어 보기).
+- **지킨 원칙:** 정답 데이터로 정확성을 먼저 고정하고 성능을 개선했습니다. 판정에는 AI 를 쓰지 않습니다.
+- **아쉬운 점:** 수동 테스트를 늦게 했고, MySQL 전용 경로의 자동 테스트와 실제 외부 연동 확인이 없습니다.
+
+전체 내용: [프로젝트 회고](docs/wiki-pages/wiki-10-retrospective.md)

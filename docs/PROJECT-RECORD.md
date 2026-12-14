@@ -20,7 +20,7 @@ Recon(결제·주문 데이터 대조 및 불일치 탐지 시스템)의 처음�
 
 - 하는 일: PortOne 결제 CSV 와 내부 주문 CSV 를 `merchant_uid = order_no` 로 대조해 `MISSING_IN_A`, `MISSING_IN_B`, `DUPLICATE`, `VALUE_DIFF` 를 찾고 `OPEN → RESOLVED / IGNORED` 로 관리한다.
 - 기술: Java 21, Spring Boot 4.1, JPA + JDBC, Spring Security, MySQL 8.0, Flyway, Mustache, Micrometer. 테스트는 H2.
-- 진행: M1~M5 완료(#23 문서 마무리만 열림), M6(실무 적용)은 12개 모두 완료. #98(웹 화면)도 완료.
+- 진행: M1~M5 완료(#23 문서 마무리 포함), M6(실무 적용)은 12개 모두 완료. #98(웹 화면)도 완료.
 - 테스트: 251개, 실패 0 (`./gradlew test`, 2026-12-14).
 
 ### 지켜야 할 불변식
@@ -78,7 +78,7 @@ Recon(결제·주문 데이터 대조 및 불일치 탐지 시스템)의 처음�
 | #20 | 대시보드 (Chart.js) | #41 | 11-10 |
 | #21 | 로그인, ADMIN/USER 권한, 비로그인 API 401 수정 | #42, #65 | 11-10, 12-01 |
 | #22 | 전체 흐름 통합 테스트 | #43, #66 | 11-10, 12-01 |
-| #23 | README·성능 정리·회고 (**열림**, 7항 참고) | #44 | 11-11 |
+| #23 | README·성능 정리·회고 (완료, [회고](wiki-pages/wiki-10-retrospective.md)) | #44 | 11-11 |
 
 기타: #45 (gradle 캐시·빌드 산출물 추적 해제), #46 (설정 정리와 이슈 템플릿 교체 포함).
 
@@ -230,7 +230,7 @@ Recon(결제·주문 데이터 대조 및 불일치 탐지 시스템)의 처음�
 ## 7. 남은 작업
 
 ### 열린 이슈
-- **#23**: README 새 환경 실행 확인, 성능 요약, 아키텍처·ERD 최종본, 회고, 다음 단계 정리. 회고(README 11항, `wiki-10`)는 아직 비어 있다.
+없음 (2026-12-14 기준).
 
 ### #82 의 후속 알림 규칙 (이슈는 닫혔지만 체크하지 않은 항목)
 - `RUN_MISSED` (지금 가능), `INGEST_FAILED` (지금 가능), `CARRY_OVER_FAILED` (지금 가능). Job 이 없는 알림은 `UNIQUE(rule, target_key)`.
