@@ -35,7 +35,7 @@ Recon 의 문서 목록이다. **실행 방법과 API 의 원본은 [루트 READ
 | [성능 측정 기록](wiki-pages/wiki-7-performance.md) | 측정 환경, 수치, EXPLAIN |
 | [트러블슈팅](wiki-pages/wiki-9-troubleshooting.md) | 겪은 문제와 해결 |
 | [샘플 데이터](DATASETS.md) | 생성 옵션과 정답 파일 |
-| [회고](wiki-pages/wiki-10-retrospective.md) | 작성 전 |
+| [회고](wiki-pages/wiki-10-retrospective.md) | 어려웠던 문제, 선택과 이유, 다음 단계 |
 
 ## 작업 당시 기록 (현재와 다를 수 있음)
 
