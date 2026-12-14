@@ -76,7 +76,7 @@ $m -split "`n" | Select-String '^recon_'
 
 | ID | 항목 | 결과 | 비고 |
 |---|---|---|---|
-| NTF-01 | 모의 Slack 알림 |  |  |
-| NTF-02 | 전송 실패 |  |  |
-| NTF-03 | 실제 Slack/메일 |  | 선택 |
-| MET-01 | 지표 |  |  |
+| NTF-01 | 모의 Slack 알림 | PASS | 2026-12-14, H2. 급증 알림 1줄(10k 의 금액 차이 합계 74,500 은 기준 미만), 재사용 시 재전송 없음 |
+| NTF-02 | 전송 실패 | PASS | `ResourceAccessException` 경고, 대조는 `SUCCESS`, webhook 주소 미노출 |
+| NTF-03 | 실제 Slack/메일 | BLOCKED | 선택 항목, 실제 주소 없음 |
+| MET-01 | 지표 | PASS | 비로그인 `401`, `recon_*` 지표 4종 확인 |

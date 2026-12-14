@@ -2,7 +2,7 @@
 
 [목차](README.md) · 이전: [06. 화면](06-web.md)
 
-H2 에서는 할 수 없는 항목이다. **이 장 전체는 작성 시점에 실행하지 않았다(미확인).**
+H2 에서는 할 수 없는 항목이다. 2026-12-14 에 Docker `recon-mysql` 로 DB-01~06 을 확인했다(아래 결과 기록).
 
 > **반드시 별도 DB `recon_manual` 을 만들어 쓴다.** 평소 쓰는 `recon` 에서 하면 성능 측정이 데이터를 모두 지우고, 보존 기간 정리가 원천 행을 삭제한다.
 
@@ -10,7 +10,15 @@ H2 에서는 할 수 없는 항목이다. **이 장 전체는 작성 시점에 �
 
 ## DB-01. 검증용 DB 만들기
 
-`root` 로 접속한다(비밀번호를 물어본다).
+**먼저 앱이 어느 MySQL 에 접속하는지 확인한다.** `.env` 의 `DB_PORT` 가 `3308` 이면 Docker 컨테이너 `recon-mysql` 이다. PC 에 따로 설치한 MySQL(보통 `3306`)은 **다른 서버**이므로, 거기서 만든 DB 는 앱에 보이지 않는다.
+
+Docker 컨테이너라면 `root` 로 아래처럼 접속한다. 비밀번호는 `.env` 의 `DB_PASSWORD` 값이고, 앱 계정의 호스트는 `%` 다.
+
+```powershell
+docker exec -it recon-mysql mysql -u root -p
+```
+
+PC 에 설치한 MySQL 을 쓰는 경우(`DB_PORT` 가 그 서버의 포트일 때)에만:
 
 ```powershell
 & "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe" -u root -p
@@ -30,11 +38,11 @@ FLUSH PRIVILEGES;
 
 조회 결과의 호스트가 `localhost` 가 아니면(`%` 등) 그 값으로 바꾼다. `recon` 계정이 없으면 `CREATE USER 'recon'@'localhost' IDENTIFIED BY '<.env 의 DB_PASSWORD 와 같은 값>';` 을 먼저 실행한다. `exit` 로 나온다.
 
-Docker 를 쓰는 PC 라면 `docker compose up -d` 후 `docker exec -it recon-mysql mysql -u root -p` 로 같은 SQL 을 실행한다.
+Docker 컨테이너가 꺼져 있으면 `docker compose up -d` 로 먼저 켠다.
 
 ## DB-02. 빈 DB 에 마이그레이션 (#76)
 
-이 장은 실제 DB 계정이 필요하다. 작업 폴더의 `.env` 에 `DB_USERNAME`, `DB_PASSWORD`, `DB_PORT` 를 채운다(저장소 루트의 `.env` 를 복사해도 된다. git 에 올라가지 않는다). **창 ①** 에서 0-4 를 실행한 뒤:
+이 장은 실제 DB 계정이 필요하다. 저장소 루트의 `.env` 에 `DB_USERNAME`, `DB_PASSWORD`, `DB_PORT` 를 채운다(`.env` 는 git 에 올라가지 않는다). **창 ①** 에서 0-4 를 실행한 뒤:
 
 ```powershell
 $env:DB_NAME = 'recon_manual'
@@ -157,9 +165,9 @@ Remove-Item Env:DB_NAME
 
 | ID | 항목 | 결과 | 비고 |
 |---|---|---|---|
-| DB-01 | 검증 DB |  |  |
-| DB-02 | 마이그레이션 V1~V12 |  |  |
-| DB-03 | CHUNKED 동일 |  |  |
-| DB-04 | 재시작 |  |  |
-| DB-05 | 보존 기간 |  |  |
-| DB-06 | 성능 |  |  |
+| DB-01 | 검증 DB | PASS | 2026-12-14, Docker `recon-mysql`, DB `recon_manual` |
+| DB-02 | 마이그레이션 V1~V12 | PASS | 12개 모두 `success = 1` |
+| DB-03 | CHUNKED 동일 | PASS | `200/200/100/300` |
+| DB-04 | 재시작 | PASS | Job 유지, `attempts` 1 유지, 100만 건 대조 중 강제 종료 후 `FAILED` 로 정리 |
+| DB-05 | 보존 기간 | PASS | 배치 3개(7, 8, 9), 원천 2,010,001행 정리. `OPEN` 배치·Job·불일치 유지, 정리된 배치 대조 `409`, 재업로드 `201` |
+| DB-06 | 성능 | PASS | 10만 건, IN_MEMORY, 측정 3회 평균 11.6초(업로드 10.3, 로드+비교 0.7, 저장 0.6), 모두 expected 와 일치. 청크 모드는 측정하지 않음 |

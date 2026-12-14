@@ -12,10 +12,10 @@
 | ② 모의 서버 창 | PortOne·Slack 흉내, 받은 요청 확인 | `Ctrl+C` |
 | ③ 테스트 창 | 이 문서의 명령 입력 | 창 닫기 |
 
-세 창 모두 아래 폴더로 이동해 둔다. 이 문서는 아직 커밋 전이라 **작업 폴더(worktree)** 에만 있다. 병합된 뒤에는 저장소 루트를 쓰면 된다.
+세 창 모두 저장소 루트로 이동해 둔다. 저장소를 다른 곳에 받았다면 그 경로로 바꾼다.
 
 ```powershell
-cd C:\jhg\Data-reconciliation-and-inconsistency-detection-system\.claude\worktrees\issue-23-wrapup
+cd C:\jhg\work_banch\Data-reconciliation-and-inconsistency-detection-system
 ```
 
 ## 0-2. 도구 확인
@@ -42,7 +42,7 @@ git log --oneline -1
 
 `#98`(실무 화면) 병합 커밋(`Merge pull request #107`) 이후여야 한다.
 
-작업 폴더에는 `.env` 가 없다. 예시 파일을 복사해 둔다(01~06 장은 비밀값이 필요 없다).
+`.env` 가 없으면 예시 파일을 복사해 둔다(01~06 장은 비밀값이 필요 없다).
 
 ```powershell
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
@@ -50,18 +50,18 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 
 ## 0-4. 관리자 계정 정하기
 
-계정은 직접 정한다. **창 ①과 창 ③에 같은 값**을 넣는다. 이 값은 창을 닫으면 사라지며 파일에 저장하지 않는다.
+로컬 시험용 임시 계정 `manual` / `admin1234` 를 쓴다. **창 ①과 창 ③에 같은 값**을 넣는다. 환경 변수는 창을 닫으면 사라진다. 이 비밀번호는 문서에 공개된 값이므로 실제 서비스나 외부에서 접속할 수 있는 서버에는 쓰지 않는다.
 
 ```powershell
 $env:ADMIN_USERNAME = 'manual'
 ```
 
 ```powershell
-$env:ADMIN_PASSWORD = Read-Host '비밀번호 (8자 이상, 직접 정한 값)'
+$env:ADMIN_PASSWORD = 'admin1234'
 ```
 
 - 아이디: 영문·숫자·`_` 3~30자
-- 비밀번호: 8자 이상. 따옴표(`"`)와 공백은 피한다
+- 비밀번호: 8자 이상. 바꿔 쓰려면 따옴표(`"`)와 공백은 피한다
 
 > `.env` 파일에 `ADMIN_*` 이 있어도 위 환경 변수가 우선한다. `.env` 에 `AI_ENABLED` 등 다른 설정이 있으면 함께 읽힌다.
 
@@ -149,11 +149,11 @@ Expect '비로그인 요청' (Invoke-Recon -Path /api/uploads -Anonymous).Code 4
 ```
 
 ```powershell
-.\gradlew.bat generateSample -Psize=2000 -PpartialCancelRate=0.05 -PoutDir=data/manual/net
+.\gradlew.bat generateSample -Psize=2000 "-PpartialCancelRate=0.05" -PoutDir=data/manual/net
 ```
 
 ```powershell
-.\gradlew.bat generateSample -Psize=2000 -PcutoffRate=0.05 -PoutDir=data/manual/cut
+.\gradlew.bat generateSample -Psize=2000 "-PcutoffRate=0.05" -PoutDir=data/manual/cut
 ```
 
 | 폴더 | 쓰는 곳 | 정답 파일 |

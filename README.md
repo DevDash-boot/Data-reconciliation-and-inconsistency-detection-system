@@ -300,6 +300,6 @@ JDBC batch 로 업로드 적재는 10만 건에서 80.9%(39.8초 → 7.6초), 10
 ## 9. 한계와 다음 단계
 
 - 알려진 결함과 개선점은 [코드 리뷰 결과](docs/CODE-REVIEW.md) 를 봅니다.
-- 실제 PortOne, Slack·메일, Claude·Ollama 서버 호출은 확인하지 않았습니다.
+- 실제 PortOne, Slack·메일, Claude API 호출은 확인하지 않았습니다. 로컬 Ollama 와 MySQL 은 [수동 테스트](docs/manual-test/README.md)에서 확인했습니다 (2026-12-14).
 
 > 실무 운영에 필요한 기능은 **[실무 적용 로드맵(M6)](docs/design-production-roadmap.md)** 에 이슈 단위(P0~P11)로 정리했습니다. P0~P11 을 구현했습니다. 전체 이력은 [프로젝트 전체 기록](docs/PROJECT-RECORD.md)을 봅니다.
